@@ -87,8 +87,8 @@ check_status() {
 
     if command -v ccx >/dev/null 2>&1; then
         local v
-        v="$(ccx -v 2>&1 | grep -m1 -E 'Version|CalculiX' || echo 'installed')"
-        ok "CalculiX (ccx) : $(command -v ccx) — ${v}"
+        v="$( (ccx -v 2>&1 || true) | awk '/Version|CalculiX/ {print; exit}' )"
+        ok "CalculiX (ccx) : $(command -v ccx) — ${v:-installed}"
     else
         warn "CalculiX (ccx) : NOT FOUND (will fall back to built-in 48x48 FDM)"
         missing=$((missing + 1))
@@ -96,8 +96,8 @@ check_status() {
 
     if command -v verilator >/dev/null 2>&1; then
         local v
-        v="$(verilator --version 2>&1 | head -n1 || echo 'installed')"
-        ok "Verilator      : $(command -v verilator) — ${v}"
+        v="$( (verilator --version 2>&1 || true) | awk 'NR==1 {print; exit}' )"
+        ok "Verilator      : $(command -v verilator) — ${v:-installed}"
     else
         warn "Verilator      : NOT FOUND (will fall back to built-in BCH Monte-Carlo)"
         missing=$((missing + 1))
@@ -105,8 +105,8 @@ check_status() {
 
     if command -v ngspice >/dev/null 2>&1; then
         local v
-        v="$(ngspice --version 2>&1 | grep -m1 'ngspice-' || echo 'installed')"
-        ok "ngspice        : $(command -v ngspice) — ${v}"
+        v="$( (ngspice --version 2>&1 || true) | awk '/ngspice-/ {print; exit}' )"
+        ok "ngspice        : $(command -v ngspice) — ${v:-installed}"
     else
         warn "ngspice        : NOT FOUND (will fall back to built-in 200N MNA solver)"
         missing=$((missing + 1))
@@ -114,8 +114,8 @@ check_status() {
 
     if command -v codex >/dev/null 2>&1; then
         local v
-        v="$(codex --version 2>&1 | head -n1 || echo 'installed')"
-        ok "OpenAI Codex   : $(command -v codex) — ${v}"
+        v="$( (codex --version 2>&1 || true) | awk 'NR==1 {print; exit}' )"
+        ok "OpenAI Codex   : $(command -v codex) — ${v:-installed}"
     else
         warn "OpenAI Codex   : NOT FOUND (optional — app supports Offline EDA Mode)"
         echo "                 Install optional CLI: npm install -g @openai/codex && codex login"
