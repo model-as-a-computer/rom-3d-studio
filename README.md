@@ -11,6 +11,7 @@
 | Folder | Description |
 |---|---|
 | [`rom-studio/`](rom-studio/) | Native Rust + Makepad V4.5 desktop EDA workbench (`src/`, `tests/`, `docs/`, `projects/`, `resources/`, `tools/`, `media/`, `signoff_out/`). |
+| [`scripts/`](scripts/) | Zero-`sudo` one-command installer ([`install_eda_engines.sh`](scripts/install_eda_engines.sh)) for native `CalculiX` + `Verilator` + `ngspice-47` + `codex` check. |
 | [`docs/`](docs/) | V2 Engineering Whitepaper, Co-Design Compiler & Makepad DSE Architecture Spec, and complete design session transcript. |
 | [`model-v2/`](model-v2/) | Python analytical ground-truth physics & economics reference model (`engineering_model_v2.py`, `model_v2_results.json`). |
 | [`ui-design/`](ui-design/) | Phase-1 & V2 Pro-EDA HD static UI mockups, 3D CAD assets, render scripts, and UX specs. |
@@ -34,7 +35,23 @@
 
 ---
 
-## Quick Start (macOS Apple Silicon)
+## Quick Start (macOS Apple Silicon & Linux)
+
+### 1. Install Native 3-Engine Physics Stack (Optional, Zero `sudo`)
+
+> ROM-3D Studio runs **out of the box** using its built-in Rust Tier-0 + Tier-1 solvers (`48×48` FDM, `200N` MNA, `10K` BCH MC). To enable full **native 3-engine parallel Tier-1 calibration** (`CalculiX 2.24` 3D C3D8 FEA + `ngspice-47` 13T BSIM4 100-MC + `Verilator 5.054` Synthesizable BCH-512 RTL), run our zero-`sudo` installer into `~/.local/eda` & `~/.local/bin`:
+
+```bash
+# One-command zero-sudo install (macOS arm64/x86_64 & Linux x86_64/aarch64)
+./scripts/install_eda_engines.sh
+
+# Or inspect detected engine versions & Codex CLI status at any time
+./scripts/install_eda_engines.sh --check
+```
+
+*(Optional)* For the local AI Mentor pane, install & authenticate [OpenAI Codex CLI](https://github.com/openai/codex) (`npm install -g @openai/codex && codex login`); otherwise click **Offline EDA Mode** inside `⚙ Setup`.
+
+### 2. Build, Test & Launch ROM-3D Studio V4.5
 
 ```bash
 cd rom-studio
