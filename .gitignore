@@ -1,0 +1,28 @@
+# OS & editor junk
+.DS_Store
+**/.DS_Store
+*.swp
+*.swo
+*~
+
+# Rust / Cargo build outputs
+rom-studio/target/
+
+# Compiled Verilator C++ object caches & transient simulation logs
+rom-studio/signoff_out/tier1/verilator_bch_obj/
+rom-studio/signoff_out/tier1/verilator_obj/
+rom-studio/signoff_out/tier1/spooles.out
+rom-studio/signoff_out/tier1/*.12d
+rom-studio/signoff_out/tier1/*.cvg
+rom-studio/signoff_out/tier1/*.sta
+
+# Compiled local macOS Swift helper binaries (sources .swift are tracked)
+rom-studio/tools/frames_to_mp4
+rom-studio/tools/compose_zh_walkthrough
+
+# Transient E2E / walkthrough capture scratch artifacts
+rom-studio/media/_zh_walkthrough_build/
+**/_live_snap.json
+**/_live_app.log
+**/__pycache__/
+*.pyc

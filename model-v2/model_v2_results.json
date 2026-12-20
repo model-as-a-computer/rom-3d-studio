@@ -1,0 +1,1756 @@
+{
+  "workload": {
+    "pear": [
+      {
+        "platform": "Orin NX (native IQ1_M)",
+        "tps": 30,
+        "t_xhigh_3230_s": 107.67,
+        "t_low_860_s": 28.67,
+        "tok_in_2s": 60,
+        "tok_in_5s": 150
+      },
+      {
+        "platform": "Orin NX (custom CUDA+spec)",
+        "tps": 53,
+        "t_xhigh_3230_s": 60.94,
+        "t_low_860_s": 16.23,
+        "tok_in_2s": 106,
+        "tok_in_5s": 265
+      },
+      {
+        "platform": "Jetson Thor (FP8/NVFP4+DFlash2)",
+        "tps": 75,
+        "t_xhigh_3230_s": 43.07,
+        "t_low_860_s": 11.47,
+        "tok_in_2s": 150,
+        "tok_in_5s": 375
+      },
+      {
+        "platform": "Apple M4 Max (W8A16 est.)",
+        "tps": 140,
+        "t_xhigh_3230_s": 23.07,
+        "t_low_860_s": 6.14,
+        "tok_in_2s": 280,
+        "tok_in_5s": 700
+      },
+      {
+        "platform": "V2 Chip 6H W8A16 (32K, no MTP)",
+        "tps": 541,
+        "t_xhigh_3230_s": 5.97,
+        "t_low_860_s": 1.59,
+        "tok_in_2s": 1082,
+        "tok_in_5s": 2705
+      },
+      {
+        "platform": "V2 Chip 4H QAT-4.5b (32K, no MTP)",
+        "tps": 728,
+        "t_xhigh_3230_s": 4.44,
+        "t_low_860_s": 1.18,
+        "tok_in_2s": 1456,
+        "tok_in_5s": 3640
+      },
+      {
+        "platform": "NVIDIA GB300 (PEAR paper, NVFP4+DFlash2)",
+        "tps": 747,
+        "t_xhigh_3230_s": 4.32,
+        "t_low_860_s": 1.15,
+        "tok_in_2s": 1494,
+        "tok_in_5s": 3735
+      },
+      {
+        "platform": "V2 Chip 4H QAT-4.5b (32K, +MTP 1.5x)",
+        "tps": 1092,
+        "t_xhigh_3230_s": 2.96,
+        "t_low_860_s": 0.79,
+        "tok_in_2s": 2184,
+        "tok_in_5s": 5460
+      }
+    ],
+    "skydive_stream": [
+      {
+        "scenario": "低频巡检/监控 (1fps×256)",
+        "vis_tps": 256,
+        "prefill_tmacs": 0.92,
+        "max_dec_4K_MAC_2.46T": 427,
+        "max_dec_8K_MAC_4.92T": 1000,
+        "max_dec_12K_MAC_7.37T": 1000,
+        "max_dec_16K_MAC_9.83T": 1000
+      },
+      {
+        "scenario": "桌面轻交互/单目 (2fps×256)",
+        "vis_tps": 512,
+        "prefill_tmacs": 1.84,
+        "max_dec_4K_MAC_2.46T": 171,
+        "max_dec_8K_MAC_4.92T": 854,
+        "max_dec_12K_MAC_7.37T": 1000,
+        "max_dec_16K_MAC_9.83T": 1000
+      },
+      {
+        "scenario": "高清桌面/双目 (2fps×512)",
+        "vis_tps": 1024,
+        "prefill_tmacs": 3.68,
+        "max_dec_4K_MAC_2.46T": 0,
+        "max_dec_8K_MAC_4.92T": 342,
+        "max_dec_12K_MAC_7.37T": 1000,
+        "max_dec_16K_MAC_9.83T": 1000
+      },
+      {
+        "scenario": "Skydive 实时操作 (5fps×256)",
+        "vis_tps": 1280,
+        "prefill_tmacs": 4.6,
+        "max_dec_4K_MAC_2.46T": 0,
+        "max_dec_8K_MAC_4.92T": 86,
+        "max_dec_12K_MAC_7.37T": 770,
+        "max_dec_16K_MAC_9.83T": 1000
+      },
+      {
+        "scenario": "三目具身高频流 (5fps×512)",
+        "vis_tps": 2560,
+        "prefill_tmacs": 9.21,
+        "max_dec_4K_MAC_2.46T": 0,
+        "max_dec_8K_MAC_4.92T": 0,
+        "max_dec_12K_MAC_7.37T": 0,
+        "max_dec_16K_MAC_9.83T": 173
+      }
+    ],
+    "ttft": [
+      {
+        "mac_cfg": "4K_MAC_2.46T",
+        "sust_tmacs": 2.46,
+        "sust_tflops_bf16": 4.92,
+        "ttft_1k_ms": 1498.0,
+        "ttft_4k_ms": 5993.0
+      },
+      {
+        "mac_cfg": "8K_MAC_4.92T",
+        "sust_tmacs": 4.92,
+        "sust_tflops_bf16": 9.83,
+        "ttft_1k_ms": 749.0,
+        "ttft_4k_ms": 2997.0
+      },
+      {
+        "mac_cfg": "12K_MAC_7.37T",
+        "sust_tmacs": 7.37,
+        "sust_tflops_bf16": 14.75,
+        "ttft_1k_ms": 499.0,
+        "ttft_4k_ms": 1998.0
+      },
+      {
+        "mac_cfg": "16K_MAC_9.83T",
+        "sust_tmacs": 9.83,
+        "sust_tflops_bf16": 19.66,
+        "ttft_1k_ms": 375.0,
+        "ttft_4k_ms": 1498.0
+      }
+    ]
+  },
+  "quant_profiles": [
+    {
+      "name": "Q1: Pure W4A16 (G128)",
+      "desc": "36L+4L+Dense 全 W4 G128 + 50M BF16",
+      "avg_bits": 4.14,
+      "main_gb": 17.878,
+      "with_vis_emb_mtp_gb": 20.223,
+      "active_gb_per_tok": 1.7879,
+      "ceiling_2p4tbs_tps": 1342.4,
+      "bw_at_500tps_gbs": 893.9
+    },
+    {
+      "name": "Q2: QAT Mixed 4.5b (Gen-1 主推)",
+      "desc": "36L W4 G64 + 4敏感层 W8 G32 + Dense W6 G32 + 50M BF16",
+      "avg_bits": 4.81,
+      "main_gb": 20.766,
+      "with_vis_emb_mtp_gb": 23.11,
+      "active_gb_per_tok": 2.53,
+      "ceiling_2p4tbs_tps": 948.6,
+      "bw_at_500tps_gbs": 1265.0
+    },
+    {
+      "name": "Q3: QAT Mixed 5.0b (高保真4H)",
+      "desc": "36L W4 G32 + 4敏感层 BF16 + Dense W8 G32 + 50M BF16",
+      "avg_bits": 5.85,
+      "main_gb": 25.258,
+      "with_vis_emb_mtp_gb": 27.603,
+      "active_gb_per_tok": 3.2194,
+      "ceiling_2p4tbs_tps": 745.5,
+      "bw_at_500tps_gbs": 1609.7
+    },
+    {
+      "name": "Q4: W8A16 混合 (ChatGPT 6H基线)",
+      "desc": "36L W8 G32 + 4敏感层 BF16 + Dense W8 G32 + 50M BF16",
+      "avg_bits": 9.21,
+      "main_gb": 39.754,
+      "with_vis_emb_mtp_gb": 42.098,
+      "active_gb_per_tok": 3.6724,
+      "ceiling_2p4tbs_tps": 653.5,
+      "bw_at_500tps_gbs": 1836.2
+    },
+    {
+      "name": "Q5: W8A16 G64 瘦身版 (6H留裕量)",
+      "desc": "36L W8 G64 + 4敏感层 BF16 + Dense W8 G32 + 50M BF16",
+      "avg_bits": 9.0,
+      "main_gb": 38.848,
+      "with_vis_emb_mtp_gb": 41.192,
+      "active_gb_per_tok": 3.6441,
+      "ceiling_2p4tbs_tps": 658.6,
+      "bw_at_500tps_gbs": 1822.0
+    }
+  ],
+  "tile_area_models": {
+    "3H": {
+      "h_layers": 3,
+      "n_dies": 12,
+      "wires_per_tile": 3200,
+      "tsv_bottom": 9600,
+      "pads_bottom": 14400,
+      "n_ports": 120,
+      "k_eff": 1.4981,
+      "area_array": 52.814,
+      "area_periph": 26.306,
+      "area_tsv": 3.84,
+      "area_bond": 1.44,
+      "area_ports": 3.0,
+      "area_global": 7.6,
+      "eff_array_frac": 0.5559,
+      "ecc_red_frac": 0.1
+    },
+    "4H": {
+      "h_layers": 4,
+      "n_dies": 16,
+      "wires_per_tile": 2400,
+      "tsv_bottom": 10800,
+      "pads_bottom": 14400,
+      "n_ports": 90,
+      "k_eff": 1.4173,
+      "area_array": 56.015,
+      "area_periph": 23.375,
+      "area_tsv": 4.32,
+      "area_bond": 1.44,
+      "area_ports": 2.25,
+      "area_global": 7.6,
+      "eff_array_frac": 0.5896,
+      "ecc_red_frac": 0.1
+    },
+    "6H": {
+      "h_layers": 6,
+      "n_dies": 24,
+      "wires_per_tile": 1600,
+      "tsv_bottom": 12000,
+      "pads_bottom": 14400,
+      "n_ports": 75,
+      "k_eff": 1.3769,
+      "area_array": 57.581,
+      "area_periph": 21.704,
+      "area_tsv": 4.8,
+      "area_bond": 1.44,
+      "area_ports": 1.875,
+      "area_global": 7.6,
+      "eff_array_frac": 0.6061,
+      "ecc_red_frac": 0.1
+    }
+  },
+  "beol_matrix": [
+    {
+      "profile": "A. ChatGPT 理想均匀 14nm (6×72nm)",
+      "pitches_nm": [
+        72,
+        72,
+        72,
+        72,
+        72,
+        72
+      ],
+      "d_array_mb_mm2": 258.75,
+      "note": "假设 6 平面全部等效 72nm（无实测 PDK 依据）",
+      "d_net_3H": 129.46,
+      "cap_gb_3H": 18.45,
+      "d_net_4H": 137.3,
+      "cap_gb_4H": 26.09,
+      "d_net_6H": 141.15,
+      "cap_gb_6H": 40.23
+    },
+    {
+      "profile": "B. 14nm 定制多1×金属 BEOL (4×64+2×112nm)",
+      "pitches_nm": [
+        64,
+        64,
+        64,
+        64,
+        112,
+        112
+      ],
+      "d_array_mb_mm2": 253.96,
+      "note": "需向 SMIC 定制 4 个细间距平面 + 2 个中层平面",
+      "d_net_3H": 127.06,
+      "cap_gb_3H": 18.11,
+      "d_net_4H": 134.76,
+      "cap_gb_4H": 25.61,
+      "d_net_6H": 138.54,
+      "cap_gb_6H": 39.48
+    },
+    {
+      "profile": "B2. 14nm 轻度优化 BEOL (3×64+2×96+1×144nm)",
+      "pitches_nm": [
+        64,
+        64,
+        64,
+        96,
+        96,
+        144
+      ],
+      "d_array_mb_mm2": 223.04,
+      "note": "3 个细间距平面 + 2 个中层 + 1 个半全局平面",
+      "d_net_3H": 111.59,
+      "cap_gb_3H": 15.9,
+      "d_net_4H": 118.35,
+      "cap_gb_4H": 22.49,
+      "d_net_6H": 121.66,
+      "cap_gb_6H": 34.67
+    },
+    {
+      "profile": "C. 14nm 标准 Logic BEOL 现实估 (2×64+2×96+2×144nm)",
+      "pitches_nm": [
+        64,
+        64,
+        96,
+        96,
+        144,
+        144
+      ],
+      "d_array_mb_mm2": 179.24,
+      "note": "M1-M2 留给本地感放，M3-M8 逐级放宽 Pitch",
+      "d_net_3H": 89.67,
+      "cap_gb_3H": 12.78,
+      "d_net_4H": 95.11,
+      "cap_gb_4H": 18.07,
+      "d_net_6H": 97.77,
+      "cap_gb_6H": 27.87
+    },
+    {
+      "profile": "D. 14nm 极保守/Via-Only 保底 (2×72+2×112+2×160nm)",
+      "pitches_nm": [
+        72,
+        72,
+        112,
+        112,
+        160,
+        160
+      ],
+      "d_array_mb_mm2": 139.36,
+      "note": "考虑单曝光 Via-Only 编程规则放宽",
+      "d_net_3H": 69.72,
+      "cap_gb_3H": 9.94,
+      "d_net_4H": 73.95,
+      "cap_gb_4H": 14.05,
+      "d_net_6H": 76.02,
+      "cap_gb_6H": 21.67
+    },
+    {
+      "profile": "E. SMIC 28nm 1P10M 现实估 (2×90+2×135nm)",
+      "pitches_nm": [
+        90,
+        90,
+        135,
+        135
+      ],
+      "d_array_mb_mm2": 79.73,
+      "note": "10 层金属支持 4 平面，上层放宽 1.5×",
+      "d_net_3H": 39.89,
+      "cap_gb_3H": 5.68,
+      "d_net_4H": 42.31,
+      "cap_gb_4H": 8.04,
+      "d_net_6H": 43.49,
+      "cap_gb_6H": 12.4
+    },
+    {
+      "profile": "F. SMIC 28nm 理想 4 平面 (4×90nm)",
+      "pitches_nm": [
+        90,
+        90,
+        90,
+        90
+      ],
+      "d_array_mb_mm2": 110.4,
+      "note": "ChatGPT Msg 102/104 28nm 口径",
+      "d_net_3H": 55.23,
+      "cap_gb_3H": 7.87,
+      "d_net_4H": 58.58,
+      "cap_gb_4H": 11.13,
+      "d_net_6H": 60.22,
+      "cap_gb_6H": 17.16
+    }
+  ],
+  "ecc_audit": [
+    {
+      "scheme": "SECDED-128 (t=1)",
+      "k_data": 128,
+      "parity": 9,
+      "n_cw": 137,
+      "t_corr": 1,
+      "overhead_pct": 7.03,
+      "base_ecc_eff_bw_tbs": 2.354,
+      "bers": {
+        "5.4e-03": {
+          "p_cw_fail": 0.16950096770789003,
+          "e_bad_cw_40g": 421146341.8912163,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-04": {
+          "p_cw_fail": 9.232575825790512e-05,
+          "e_bad_cw_40g": 229394.88711154752,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-05": {
+          "p_cw_fail": 9.307619811667202e-07,
+          "e_bad_cw_40g": 2312.594487456362,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-06": {
+          "p_cw_fail": 9.31516160213008e-09,
+          "e_bad_cw_40g": 23.14468339569245,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-07": {
+          "p_cw_fail": 9.31591615642138e-11,
+          "e_bad_cw_40g": 0.23146558180148472,
+          "yield_40g_pct": 79.34,
+          "yield_24g_pct": 87.47
+        },
+        "1.0e-08": {
+          "p_cw_fail": 9.31599161560415e-13,
+          "e_bad_cw_40g": 0.002314674566792046,
+          "yield_40g_pct": 99.77,
+          "yield_24g_pct": 99.87
+        },
+        "1.0e-09": {
+          "p_cw_fail": 9.315999161560079e-15,
+          "e_bad_cw_40g": 2.314676441679121e-05,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        }
+      }
+    },
+    {
+      "scheme": "SECDED-G32 (t=1, 272+10)",
+      "k_data": 272,
+      "parity": 10,
+      "n_cw": 282,
+      "t_corr": 1,
+      "overhead_pct": 3.68,
+      "base_ecc_eff_bw_tbs": 2.431,
+      "bers": {
+        "5.4e-03": {
+          "p_cw_fail": 0.45024643579352375,
+          "e_bad_cw_40g": 526444023.7804631,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-04": {
+          "p_cw_fail": 0.0003888908894622567,
+          "e_bad_cw_40g": 454704.9535200751,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-05": {
+          "p_cw_fail": 3.954711812248235e-06,
+          "e_bad_cw_40g": 4623.9886289445985,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-06": {
+          "p_cw_fail": 3.9613604853740455e-08,
+          "e_bad_cw_40g": 46.31762492222347,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-07": {
+          "p_cw_fail": 3.96202604157385e-10,
+          "e_bad_cw_40g": 0.4632540684021378,
+          "yield_40g_pct": 62.92,
+          "yield_24g_pct": 76.49
+        },
+        "1.0e-08": {
+          "p_cw_fail": 3.962092604087682e-12,
+          "e_bad_cw_40g": 0.004632618511261816,
+          "yield_40g_pct": 99.54,
+          "yield_24g_pct": 99.73
+        },
+        "1.0e-09": {
+          "p_cw_fail": 3.962099260408109e-14,
+          "e_bad_cw_40g": 4.632626294066588e-05,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        }
+      }
+    },
+    {
+      "scheme": "BCH-G32 (t=2, 272+19)",
+      "k_data": 272,
+      "parity": 19,
+      "n_cw": 291,
+      "t_corr": 2,
+      "overhead_pct": 6.99,
+      "base_ecc_eff_bw_tbs": 2.355,
+      "bers": {
+        "5.4e-03": {
+          "p_cw_fail": 0.2089788064763427,
+          "e_bad_cw_40g": 244345396.25472143,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-04": {
+          "p_cw_fail": 3.977985618575097e-06,
+          "e_bad_cw_40g": 4651.201184730425,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-05": {
+          "p_cw_fail": 4.056015135763515e-09,
+          "e_bad_cw_40g": 4.742436050210082,
+          "yield_40g_pct": 0.87,
+          "yield_24g_pct": 6.43
+        },
+        "1.0e-06": {
+          "p_cw_fail": 4.06390710722562e-12,
+          "e_bad_cw_40g": 0.004751663621783744,
+          "yield_40g_pct": 99.53,
+          "yield_24g_pct": 99.73
+        },
+        "1.0e-07": {
+          "p_cw_fail": 4.06469720165199e-15,
+          "e_bad_cw_40g": 4.752587428072742e-06,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-08": {
+          "p_cw_fail": 4.064776220074421e-18,
+          "e_bad_cw_40g": 4.7526798192011336e-09,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-09": {
+          "p_cw_fail": 4.0647841220065745e-21,
+          "e_bad_cw_40g": 4.7526890584190995e-12,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        }
+      }
+    },
+    {
+      "scheme": "BCH-G32 (t=4, 272+36)",
+      "k_data": 272,
+      "parity": 36,
+      "n_cw": 308,
+      "t_corr": 4,
+      "overhead_pct": 13.24,
+      "base_ecc_eff_bw_tbs": 2.225,
+      "bers": {
+        "5.4e-03": {
+          "p_cw_fail": 0.02695154274518874,
+          "e_bad_cw_40g": 31512695.008595094,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-04": {
+          "p_cw_fail": 2.1798851612686576e-10,
+          "e_bad_cw_40g": 0.25487986676786534,
+          "yield_40g_pct": 77.5,
+          "yield_24g_pct": 86.29
+        },
+        "1.0e-05": {
+          "p_cw_fail": 2.2300065397250614e-15,
+          "e_bad_cw_40g": 2.607402352359709e-06,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-06": {
+          "p_cw_fail": 2.235079814485013e-20,
+          "e_bad_cw_40g": 2.6133342042658006e-11,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-07": {
+          "p_cw_fail": 2.2355877923135526e-25,
+          "e_bad_cw_40g": 2.6139281498715585e-16,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-08": {
+          "p_cw_fail": 2.2356385966055627e-30,
+          "e_bad_cw_40g": 2.6139875520428692e-21,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-09": {
+          "p_cw_fail": 2.235643677099922e-35,
+          "e_bad_cw_40g": 2.613993492336186e-26,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        }
+      }
+    },
+    {
+      "scheme": "BCH-512 (t=4, 512+40)",
+      "k_data": 512,
+      "parity": 40,
+      "n_cw": 552,
+      "t_corr": 4,
+      "overhead_pct": 7.81,
+      "base_ecc_eff_bw_tbs": 2.337,
+      "bers": {
+        "5.4e-03": {
+          "p_cw_fail": 0.18105926581839904,
+          "e_bad_cw_40g": 112466094.58350992,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-04": {
+          "p_cw_fail": 4.007189247090537e-09,
+          "e_bad_cw_40g": 2.4890906457630813,
+          "yield_40g_pct": 8.3,
+          "yield_24g_pct": 23.69
+        },
+        "1.0e-05": {
+          "p_cw_fail": 4.1748942993333955e-14,
+          "e_bad_cw_40g": 2.5932616871203094e-05,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-06": {
+          "p_cw_fail": 4.192055832859025e-19,
+          "e_bad_cw_40g": 2.6039216809293387e-10,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-07": {
+          "p_cw_fail": 4.1937759650716125e-24,
+          "e_bad_cw_40g": 2.6049901518040138e-15,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-08": {
+          "p_cw_fail": 4.193948018144427e-29,
+          "e_bad_cw_40g": 2.605097023645524e-20,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-09": {
+          "p_cw_fail": 4.193965223850494e-34,
+          "e_bad_cw_40g": 2.6051077110773834e-25,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        }
+      }
+    },
+    {
+      "scheme": "BCH-512 (t=6, 512+60)",
+      "k_data": 512,
+      "parity": 60,
+      "n_cw": 572,
+      "t_corr": 6,
+      "overhead_pct": 11.72,
+      "base_ecc_eff_bw_tbs": 2.256,
+      "bers": {
+        "5.4e-03": {
+          "p_cw_fail": 0.03775302931967195,
+          "e_bad_cw_40g": 23450530.11834748,
+          "yield_40g_pct": 0.0,
+          "yield_24g_pct": 0.0
+        },
+        "1.0e-04": {
+          "p_cw_fail": 3.5837999234900053e-13,
+          "e_bad_cw_40g": 0.00022260997212253386,
+          "yield_40g_pct": 99.98,
+          "yield_24g_pct": 99.99
+        },
+        "1.0e-05": {
+          "p_cw_fail": 3.8123220396742107e-20,
+          "e_bad_cw_40g": 2.368047661956384e-11,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-06": {
+          "p_cw_fail": 3.829321629947454e-27,
+          "e_bad_cw_40g": 2.3786070637020483e-18,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-07": {
+          "p_cw_fail": 3.8310258113170496e-34,
+          "e_bad_cw_40g": 2.3796656266109062e-25,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-08": {
+          "p_cw_fail": 3.831196271748468e-41,
+          "e_bad_cw_40g": 2.3797715091732594e-32,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        },
+        "1.0e-09": {
+          "p_cw_fail": 3.831213318214821e-48,
+          "e_bad_cw_40g": 2.3797820976923748e-39,
+          "yield_40g_pct": 100.0,
+          "yield_24g_pct": 100.0
+        }
+      }
+    }
+  ],
+  "power_scenarios": [
+    {
+      "scenario": "4H QAT-4.5b | 500 t/s 纯解码 (分布式TSV 0.385 pJ/b)",
+      "bw_rom_gbs": 1265.0,
+      "p_rom_dyn_w": 3.9,
+      "p_mac_w": 3.6,
+      "p_fixed_w": 9.5,
+      "p_chip_w": 16.99,
+      "p_chip_lpddr_w": 19.99,
+      "p_full_som_w": 34.1
+    },
+    {
+      "scenario": "4H QAT-4.5b | 728 t/s 满载解码 (分布式TSV 0.385 pJ/b)",
+      "bw_rom_gbs": 1841.8,
+      "p_rom_dyn_w": 5.67,
+      "p_mac_w": 5.24,
+      "p_fixed_w": 9.5,
+      "p_chip_w": 20.41,
+      "p_chip_lpddr_w": 23.41,
+      "p_full_som_w": 38.0
+    },
+    {
+      "scenario": "4H QAT-4.5b | Skydive 2fps×256 + 500 t/s 解码 (分布式TSV)",
+      "bw_rom_gbs": 1305.5,
+      "p_rom_dyn_w": 4.02,
+      "p_mac_w": 7.28,
+      "p_fixed_w": 9.5,
+      "p_chip_w": 20.8,
+      "p_chip_lpddr_w": 24.3,
+      "p_full_som_w": 39.0
+    },
+    {
+      "scenario": "4H QAT-4.5b | Skydive 5fps×256 + 500 t/s 解码 (16K MAC)",
+      "bw_rom_gbs": 1366.2,
+      "p_rom_dyn_w": 4.21,
+      "p_mac_w": 12.8,
+      "p_fixed_w": 9.5,
+      "p_chip_w": 26.51,
+      "p_chip_lpddr_w": 30.51,
+      "p_full_som_w": 46.0
+    },
+    {
+      "scenario": "4H QAT-4.5b | 高能耗压力测试 (0.65 pJ/b, 500 t/s)",
+      "bw_rom_gbs": 1265.0,
+      "p_rom_dyn_w": 6.58,
+      "p_mac_w": 5.39,
+      "p_fixed_w": 11.5,
+      "p_chip_w": 23.47,
+      "p_chip_lpddr_w": 26.97,
+      "p_full_som_w": 42.0
+    },
+    {
+      "scenario": "6H W8A16 | 500 t/s 纯解码 (分布式TSV 0.415 pJ/b)",
+      "bw_rom_gbs": 1836.2,
+      "p_rom_dyn_w": 6.1,
+      "p_mac_w": 4.5,
+      "p_fixed_w": 11.0,
+      "p_chip_w": 21.59,
+      "p_chip_lpddr_w": 24.59,
+      "p_full_som_w": 39.3
+    },
+    {
+      "scenario": "6H W8A16 | 500 t/s 纯解码 (集中TSV压力 0.65 pJ/b)",
+      "bw_rom_gbs": 1836.2,
+      "p_rom_dyn_w": 9.55,
+      "p_mac_w": 4.5,
+      "p_fixed_w": 11.0,
+      "p_chip_w": 25.04,
+      "p_chip_lpddr_w": 28.04,
+      "p_full_som_w": 43.2
+    },
+    {
+      "scenario": "6H W8A16 | Skydive 2fps×256 + 500 t/s 解码 (16K MAC)",
+      "bw_rom_gbs": 1895.0,
+      "p_rom_dyn_w": 6.29,
+      "p_mac_w": 9.1,
+      "p_fixed_w": 11.0,
+      "p_chip_w": 26.39,
+      "p_chip_lpddr_w": 29.89,
+      "p_full_som_w": 45.3
+    }
+  ],
+  "compute_power_thermal": {
+    "floorplan_v2_450mm2": {
+      "128 MiB SRAM (14nm 1P+ECC ~8.0 Mb/mm²)": 134.0,
+      "16,384 混合精度 MAC 阵列 (W4/W8×BF16, FP32 Acc)": 110.0,
+      "ROM 垂直接口 (38.4K I/O 接收 + 分布式扇出/ECC)": 48.0,
+      "MoE Router / GDN / QSA / H128 旋转专用引擎": 38.0,
+      "NoC / 激活广播 / 跨 Stack 归约网络": 38.0,
+      "128-bit LPDDR5X PHY + 控制器 + PCIe/MIPI IO": 36.0,
+      "片上调度 CPU / DMA / 安全与 BIST 控制器": 22.0,
+      "电源网络 / 全局布线 / 物理冗余留白": 24.0
+    },
+    "wire_energy": [
+      {
+        "layout": "集中式 TSV 岛 (ChatGPT 隐含, ~3.0 mm)",
+        "dist_mm": 3.0,
+        "c_pf": 0.6,
+        "e_wire_pj_bit": 0.192
+      },
+      {
+        "layout": "半分布式 TSV 簇 (~1.5 mm)",
+        "dist_mm": 1.5,
+        "c_pf": 0.3,
+        "e_wire_pj_bit": 0.096
+      },
+      {
+        "layout": "全分布式 TSV 岛 (V2 推荐, ~0.6 mm)",
+        "dist_mm": 0.6,
+        "c_pf": 0.12,
+        "e_wire_pj_bit": 0.038
+      }
+    ],
+    "thermal": {
+      "3H": {
+        "rth_k_cm2_w": 0.276,
+        "dt_avg_6wcm2_c": 1.7,
+        "dt_hotspot_18wcm2_c": 5.0,
+        "dt_peak_25wcm2_c": 6.9
+      },
+      "4H": {
+        "rth_k_cm2_w": 0.346,
+        "dt_avg_6wcm2_c": 2.1,
+        "dt_hotspot_18wcm2_c": 6.2,
+        "dt_peak_25wcm2_c": 8.6
+      },
+      "6H": {
+        "rth_k_cm2_w": 0.485,
+        "dt_avg_6wcm2_c": 2.9,
+        "dt_hotspot_18wcm2_c": 8.7,
+        "dt_peak_25wcm2_c": 12.1
+      }
+    }
+  },
+  "latency_model": [
+    {
+      "config": "6H W8A16 @ 2.0 TB/s (无片上Indexer, 32K)",
+      "t_rom_us": 1836.2,
+      "kv_unhidden_us": 213.5,
+      "idx_stall_us": 131.1,
+      "engram_stall_us": 15.0,
+      "t_other_us": 80.0,
+      "t_total_us": 2275.8,
+      "real_kv_overlap_pct": 23.3,
+      "tps": 439.4
+    },
+    {
+      "config": "6H W8A16 @ 2.4 TB/s (无片上Indexer, 32K)",
+      "t_rom_us": 1530.2,
+      "kv_unhidden_us": 224.4,
+      "idx_stall_us": 131.1,
+      "engram_stall_us": 15.0,
+      "t_other_us": 80.0,
+      "t_total_us": 1980.6,
+      "real_kv_overlap_pct": 19.4,
+      "tps": 504.9
+    },
+    {
+      "config": "6H W8A16 @ 2.4 TB/s (片上Indexer + L0预取Engram, 32K)",
+      "t_rom_us": 1530.2,
+      "kv_unhidden_us": 224.4,
+      "idx_stall_us": 0.0,
+      "engram_stall_us": 15.0,
+      "t_other_us": 80.0,
+      "t_total_us": 1849.5,
+      "real_kv_overlap_pct": 19.4,
+      "tps": 540.7
+    },
+    {
+      "config": "6H W8A16 @ 2.4 TB/s (无Engram预取, 1次Flash Miss, 32K)",
+      "t_rom_us": 1530.2,
+      "kv_unhidden_us": 224.4,
+      "idx_stall_us": 0.0,
+      "engram_stall_us": 100.0,
+      "t_other_us": 80.0,
+      "t_total_us": 1934.5,
+      "real_kv_overlap_pct": 19.4,
+      "tps": 516.9
+    },
+    {
+      "config": "4H QAT-4.5b @ 2.4 TB/s (片上Indexer + L0预取, 32K)",
+      "t_rom_us": 1054.2,
+      "kv_unhidden_us": 224.4,
+      "idx_stall_us": 0.0,
+      "engram_stall_us": 15.0,
+      "t_other_us": 80.0,
+      "t_total_us": 1373.5,
+      "real_kv_overlap_pct": 19.4,
+      "tps": 728.1
+    },
+    {
+      "config": "4H QAT-4.5b @ 2.4 TB/s (128K 上下文, Indexer溢入LPDDR)",
+      "t_rom_us": 1054.2,
+      "kv_unhidden_us": 224.4,
+      "idx_stall_us": 524.3,
+      "engram_stall_us": 15.0,
+      "t_other_us": 80.0,
+      "t_total_us": 1897.8,
+      "real_kv_overlap_pct": 19.4,
+      "tps": 526.9
+    },
+    {
+      "config": "4H QAT-4.5b @ 2.4 TB/s (+MTP 1.5× 接受率, 32K)",
+      "t_rom_us": 1054.2,
+      "kv_unhidden_us": 224.4,
+      "idx_stall_us": 0.0,
+      "engram_stall_us": 15.0,
+      "t_other_us": 80.0,
+      "t_total_us": 1373.5,
+      "real_kv_overlap_pct": 19.4,
+      "tps": 1092.1
+    }
+  ],
+  "economics": [
+    {
+      "name": "14nm 4×4H QAT-4.5b (Via-Only $0.75M) | 乐观键合($2/$32)",
+      "n_dies": 16,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 94.87,
+      "y_24_firstpass_pct": 74.0,
+      "n_reticles": 3,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 61.79,
+      "c_chip_usd": 414.85,
+      "c_chip_rmb": 2782.0,
+      "c_mod_bare_rmb": 4253.0,
+      "c_som_bom_rmb": 4863.0,
+      "mask_nre_usd": 750000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 750.0,
+          "mask_amort_rmb": 5030.0,
+          "chip_all_in_rmb": 7812.0,
+          "som_all_in_rmb": 9892.0,
+          "som_retail_rmb": 20324.0
+        },
+        "5000": {
+          "mask_amort_usd": 150.0,
+          "mask_amort_rmb": 1006.0,
+          "chip_all_in_rmb": 3788.0,
+          "som_all_in_rmb": 5868.0,
+          "som_retail_rmb": 12057.0
+        },
+        "10000": {
+          "mask_amort_usd": 75.0,
+          "mask_amort_rmb": 503.0,
+          "chip_all_in_rmb": 3285.0,
+          "som_all_in_rmb": 5366.0,
+          "som_retail_rmb": 11024.0
+        },
+        "50000": {
+          "mask_amort_usd": 15.0,
+          "mask_amort_rmb": 101.0,
+          "chip_all_in_rmb": 2883.0,
+          "som_all_in_rmb": 4963.0,
+          "som_retail_rmb": 10197.0
+        },
+        "100000": {
+          "mask_amort_usd": 7.5,
+          "mask_amort_rmb": 50.0,
+          "chip_all_in_rmb": 2832.0,
+          "som_all_in_rmb": 4913.0,
+          "som_retail_rmb": 10094.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×4H QAT-4.5b (多层金属 $1.5M) | 乐观键合($2/$32)",
+      "n_dies": 16,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 94.87,
+      "y_24_firstpass_pct": 74.0,
+      "n_reticles": 3,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 61.79,
+      "c_chip_usd": 414.85,
+      "c_chip_rmb": 2782.0,
+      "c_mod_bare_rmb": 4253.0,
+      "c_som_bom_rmb": 4863.0,
+      "mask_nre_usd": 1500000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 1500.0,
+          "mask_amort_rmb": 10059.0,
+          "chip_all_in_rmb": 12841.0,
+          "som_all_in_rmb": 14922.0,
+          "som_retail_rmb": 30657.0
+        },
+        "5000": {
+          "mask_amort_usd": 300.0,
+          "mask_amort_rmb": 2012.0,
+          "chip_all_in_rmb": 4794.0,
+          "som_all_in_rmb": 6874.0,
+          "som_retail_rmb": 14124.0
+        },
+        "10000": {
+          "mask_amort_usd": 150.0,
+          "mask_amort_rmb": 1006.0,
+          "chip_all_in_rmb": 3788.0,
+          "som_all_in_rmb": 5868.0,
+          "som_retail_rmb": 12057.0
+        },
+        "50000": {
+          "mask_amort_usd": 30.0,
+          "mask_amort_rmb": 201.0,
+          "chip_all_in_rmb": 2983.0,
+          "som_all_in_rmb": 5064.0,
+          "som_retail_rmb": 10404.0
+        },
+        "100000": {
+          "mask_amort_usd": 15.0,
+          "mask_amort_rmb": 101.0,
+          "chip_all_in_rmb": 2883.0,
+          "som_all_in_rmb": 4963.0,
+          "som_retail_rmb": 10197.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×3H QAT-4.25b (Via-Only $0.5M) | 乐观键合($2/$32)",
+      "n_dies": 12,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 96.55,
+      "y_24_firstpass_pct": 79.39,
+      "n_reticles": 2,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 45.8,
+      "c_chip_usd": 344.82,
+      "c_chip_rmb": 2312.0,
+      "c_mod_bare_rmb": 3779.0,
+      "c_som_bom_rmb": 4388.0,
+      "mask_nre_usd": 500000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 500.0,
+          "mask_amort_rmb": 3353.0,
+          "chip_all_in_rmb": 5665.0,
+          "som_all_in_rmb": 7741.0,
+          "som_retail_rmb": 15905.0
+        },
+        "5000": {
+          "mask_amort_usd": 100.0,
+          "mask_amort_rmb": 671.0,
+          "chip_all_in_rmb": 2983.0,
+          "som_all_in_rmb": 5059.0,
+          "som_retail_rmb": 10393.0
+        },
+        "10000": {
+          "mask_amort_usd": 50.0,
+          "mask_amort_rmb": 335.0,
+          "chip_all_in_rmb": 2648.0,
+          "som_all_in_rmb": 4723.0,
+          "som_retail_rmb": 9705.0
+        },
+        "50000": {
+          "mask_amort_usd": 10.0,
+          "mask_amort_rmb": 67.0,
+          "chip_all_in_rmb": 2379.0,
+          "som_all_in_rmb": 4455.0,
+          "som_retail_rmb": 9153.0
+        },
+        "100000": {
+          "mask_amort_usd": 5.0,
+          "mask_amort_rmb": 34.0,
+          "chip_all_in_rmb": 2346.0,
+          "som_all_in_rmb": 4422.0,
+          "som_retail_rmb": 9085.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×6H W8A16 (多层金属 $2.0M) | 乐观键合($2/$32)",
+      "n_dies": 24,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 91.6,
+      "y_24_firstpass_pct": 64.31,
+      "n_reticles": 4,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 95.45,
+      "c_chip_usd": 562.24,
+      "c_chip_rmb": 3770.0,
+      "c_mod_bare_rmb": 5251.0,
+      "c_som_bom_rmb": 5861.0,
+      "mask_nre_usd": 2000000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 2000.0,
+          "mask_amort_rmb": 13412.0,
+          "chip_all_in_rmb": 17182.0,
+          "som_all_in_rmb": 19273.0,
+          "som_retail_rmb": 39597.0
+        },
+        "5000": {
+          "mask_amort_usd": 400.0,
+          "mask_amort_rmb": 2682.0,
+          "chip_all_in_rmb": 6453.0,
+          "som_all_in_rmb": 8543.0,
+          "som_retail_rmb": 17553.0
+        },
+        "10000": {
+          "mask_amort_usd": 200.0,
+          "mask_amort_rmb": 1341.0,
+          "chip_all_in_rmb": 5112.0,
+          "som_all_in_rmb": 7202.0,
+          "som_retail_rmb": 14797.0
+        },
+        "50000": {
+          "mask_amort_usd": 40.0,
+          "mask_amort_rmb": 268.0,
+          "chip_all_in_rmb": 4039.0,
+          "som_all_in_rmb": 6129.0,
+          "som_retail_rmb": 12593.0
+        },
+        "100000": {
+          "mask_amort_usd": 20.0,
+          "mask_amort_rmb": 134.0,
+          "chip_all_in_rmb": 3905.0,
+          "som_all_in_rmb": 5995.0,
+          "som_retail_rmb": 12317.0
+        }
+      }
+    },
+    {
+      "name": "28nm 4×6H ($2k晶圆, QAT-4.5b, $0.8M) | 乐观键合($2/$32)",
+      "n_dies": 24,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 88.24,
+      "y_stack_pct": 91.6,
+      "y_24_firstpass_pct": 64.31,
+      "n_reticles": 4,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 52.66,
+      "c_chip_usd": 374.88,
+      "c_chip_rmb": 2514.0,
+      "c_mod_bare_rmb": 3982.0,
+      "c_som_bom_rmb": 4592.0,
+      "mask_nre_usd": 800000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 800.0,
+          "mask_amort_rmb": 5365.0,
+          "chip_all_in_rmb": 7879.0,
+          "som_all_in_rmb": 9957.0,
+          "som_retail_rmb": 20456.0
+        },
+        "5000": {
+          "mask_amort_usd": 160.0,
+          "mask_amort_rmb": 1073.0,
+          "chip_all_in_rmb": 3587.0,
+          "som_all_in_rmb": 5665.0,
+          "som_retail_rmb": 11638.0
+        },
+        "10000": {
+          "mask_amort_usd": 80.0,
+          "mask_amort_rmb": 536.0,
+          "chip_all_in_rmb": 3050.0,
+          "som_all_in_rmb": 5128.0,
+          "som_retail_rmb": 10536.0
+        },
+        "50000": {
+          "mask_amort_usd": 16.0,
+          "mask_amort_rmb": 107.0,
+          "chip_all_in_rmb": 2621.0,
+          "som_all_in_rmb": 4699.0,
+          "som_retail_rmb": 9654.0
+        },
+        "100000": {
+          "mask_amort_usd": 8.0,
+          "mask_amort_rmb": 54.0,
+          "chip_all_in_rmb": 2568.0,
+          "som_all_in_rmb": 4645.0,
+          "som_retail_rmb": 9544.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×4H QAT-4.5b (Via-Only $0.75M) | 现实中量键合($6/$48)",
+      "n_dies": 16,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 94.87,
+      "y_24_firstpass_pct": 74.0,
+      "n_reticles": 3,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 74.44,
+      "c_chip_usd": 487.75,
+      "c_chip_rmb": 3271.0,
+      "c_mod_bare_rmb": 4747.0,
+      "c_som_bom_rmb": 5356.0,
+      "mask_nre_usd": 750000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 750.0,
+          "mask_amort_rmb": 5030.0,
+          "chip_all_in_rmb": 8300.0,
+          "som_all_in_rmb": 10386.0,
+          "som_retail_rmb": 21338.0
+        },
+        "5000": {
+          "mask_amort_usd": 150.0,
+          "mask_amort_rmb": 1006.0,
+          "chip_all_in_rmb": 4277.0,
+          "som_all_in_rmb": 6362.0,
+          "som_retail_rmb": 13072.0
+        },
+        "10000": {
+          "mask_amort_usd": 75.0,
+          "mask_amort_rmb": 503.0,
+          "chip_all_in_rmb": 3774.0,
+          "som_all_in_rmb": 5859.0,
+          "som_retail_rmb": 12038.0
+        },
+        "50000": {
+          "mask_amort_usd": 15.0,
+          "mask_amort_rmb": 101.0,
+          "chip_all_in_rmb": 3371.0,
+          "som_all_in_rmb": 5457.0,
+          "som_retail_rmb": 11212.0
+        },
+        "100000": {
+          "mask_amort_usd": 7.5,
+          "mask_amort_rmb": 50.0,
+          "chip_all_in_rmb": 3321.0,
+          "som_all_in_rmb": 5407.0,
+          "som_retail_rmb": 11108.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×4H QAT-4.5b (多层金属 $1.5M) | 现实中量键合($6/$48)",
+      "n_dies": 16,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 94.87,
+      "y_24_firstpass_pct": 74.0,
+      "n_reticles": 3,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 74.44,
+      "c_chip_usd": 487.75,
+      "c_chip_rmb": 3271.0,
+      "c_mod_bare_rmb": 4747.0,
+      "c_som_bom_rmb": 5356.0,
+      "mask_nre_usd": 1500000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 1500.0,
+          "mask_amort_rmb": 10059.0,
+          "chip_all_in_rmb": 13330.0,
+          "som_all_in_rmb": 15415.0,
+          "som_retail_rmb": 31672.0
+        },
+        "5000": {
+          "mask_amort_usd": 300.0,
+          "mask_amort_rmb": 2012.0,
+          "chip_all_in_rmb": 5283.0,
+          "som_all_in_rmb": 7368.0,
+          "som_retail_rmb": 15138.0
+        },
+        "10000": {
+          "mask_amort_usd": 150.0,
+          "mask_amort_rmb": 1006.0,
+          "chip_all_in_rmb": 4277.0,
+          "som_all_in_rmb": 6362.0,
+          "som_retail_rmb": 13072.0
+        },
+        "50000": {
+          "mask_amort_usd": 30.0,
+          "mask_amort_rmb": 201.0,
+          "chip_all_in_rmb": 3472.0,
+          "som_all_in_rmb": 5558.0,
+          "som_retail_rmb": 11418.0
+        },
+        "100000": {
+          "mask_amort_usd": 15.0,
+          "mask_amort_rmb": 101.0,
+          "chip_all_in_rmb": 3371.0,
+          "som_all_in_rmb": 5457.0,
+          "som_retail_rmb": 11212.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×3H QAT-4.25b (Via-Only $0.5M) | 现实中量键合($6/$48)",
+      "n_dies": 12,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 96.55,
+      "y_24_firstpass_pct": 79.39,
+      "n_reticles": 2,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 54.08,
+      "c_chip_usd": 398.61,
+      "c_chip_rmb": 2673.0,
+      "c_mod_bare_rmb": 4143.0,
+      "c_som_bom_rmb": 4753.0,
+      "mask_nre_usd": 500000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 500.0,
+          "mask_amort_rmb": 3353.0,
+          "chip_all_in_rmb": 6026.0,
+          "som_all_in_rmb": 8106.0,
+          "som_retail_rmb": 16653.0
+        },
+        "5000": {
+          "mask_amort_usd": 100.0,
+          "mask_amort_rmb": 671.0,
+          "chip_all_in_rmb": 3344.0,
+          "som_all_in_rmb": 5423.0,
+          "som_retail_rmb": 11142.0
+        },
+        "10000": {
+          "mask_amort_usd": 50.0,
+          "mask_amort_rmb": 335.0,
+          "chip_all_in_rmb": 3008.0,
+          "som_all_in_rmb": 5088.0,
+          "som_retail_rmb": 10453.0
+        },
+        "50000": {
+          "mask_amort_usd": 10.0,
+          "mask_amort_rmb": 67.0,
+          "chip_all_in_rmb": 2740.0,
+          "som_all_in_rmb": 4820.0,
+          "som_retail_rmb": 9902.0
+        },
+        "100000": {
+          "mask_amort_usd": 5.0,
+          "mask_amort_rmb": 34.0,
+          "chip_all_in_rmb": 2707.0,
+          "som_all_in_rmb": 4786.0,
+          "som_retail_rmb": 9833.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×6H W8A16 (多层金属 $2.0M) | 现实中量键合($6/$48)",
+      "n_dies": 24,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 91.6,
+      "y_24_firstpass_pct": 64.31,
+      "n_reticles": 4,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 117.29,
+      "c_chip_usd": 675.36,
+      "c_chip_rmb": 4529.0,
+      "c_mod_bare_rmb": 6018.0,
+      "c_som_bom_rmb": 6627.0,
+      "mask_nre_usd": 2000000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 2000.0,
+          "mask_amort_rmb": 13412.0,
+          "chip_all_in_rmb": 17941.0,
+          "som_all_in_rmb": 20039.0,
+          "som_retail_rmb": 41171.0
+        },
+        "5000": {
+          "mask_amort_usd": 400.0,
+          "mask_amort_rmb": 2682.0,
+          "chip_all_in_rmb": 7211.0,
+          "som_all_in_rmb": 9310.0,
+          "som_retail_rmb": 19127.0
+        },
+        "10000": {
+          "mask_amort_usd": 200.0,
+          "mask_amort_rmb": 1341.0,
+          "chip_all_in_rmb": 5870.0,
+          "som_all_in_rmb": 7968.0,
+          "som_retail_rmb": 16371.0
+        },
+        "50000": {
+          "mask_amort_usd": 40.0,
+          "mask_amort_rmb": 268.0,
+          "chip_all_in_rmb": 4797.0,
+          "som_all_in_rmb": 6895.0,
+          "som_retail_rmb": 14167.0
+        },
+        "100000": {
+          "mask_amort_usd": 20.0,
+          "mask_amort_rmb": 134.0,
+          "chip_all_in_rmb": 4663.0,
+          "som_all_in_rmb": 6761.0,
+          "som_retail_rmb": 13891.0
+        }
+      }
+    },
+    {
+      "name": "28nm 4×6H ($2k晶圆, QAT-4.5b, $0.8M) | 现实中量键合($6/$48)",
+      "n_dies": 24,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 88.24,
+      "y_stack_pct": 91.6,
+      "y_24_firstpass_pct": 64.31,
+      "n_reticles": 4,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 74.5,
+      "c_chip_usd": 487.99,
+      "c_chip_rmb": 3272.0,
+      "c_mod_bare_rmb": 4748.0,
+      "c_som_bom_rmb": 5358.0,
+      "mask_nre_usd": 800000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 800.0,
+          "mask_amort_rmb": 5365.0,
+          "chip_all_in_rmb": 8637.0,
+          "som_all_in_rmb": 10723.0,
+          "som_retail_rmb": 22030.0
+        },
+        "5000": {
+          "mask_amort_usd": 160.0,
+          "mask_amort_rmb": 1073.0,
+          "chip_all_in_rmb": 4345.0,
+          "som_all_in_rmb": 6431.0,
+          "som_retail_rmb": 13213.0
+        },
+        "10000": {
+          "mask_amort_usd": 80.0,
+          "mask_amort_rmb": 536.0,
+          "chip_all_in_rmb": 3809.0,
+          "som_all_in_rmb": 5894.0,
+          "som_retail_rmb": 12110.0
+        },
+        "50000": {
+          "mask_amort_usd": 16.0,
+          "mask_amort_rmb": 107.0,
+          "chip_all_in_rmb": 3380.0,
+          "som_all_in_rmb": 5465.0,
+          "som_retail_rmb": 11229.0
+        },
+        "100000": {
+          "mask_amort_usd": 8.0,
+          "mask_amort_rmb": 54.0,
+          "chip_all_in_rmb": 3326.0,
+          "som_all_in_rmb": 5412.0,
+          "som_retail_rmb": 11118.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×4H QAT-4.5b (Via-Only $0.75M) | 早期小批键合($10/$80)",
+      "n_dies": 16,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 94.87,
+      "y_24_firstpass_pct": 74.0,
+      "n_reticles": 3,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 87.09,
+      "c_chip_usd": 578.16,
+      "c_chip_rmb": 3877.0,
+      "c_mod_bare_rmb": 5359.0,
+      "c_som_bom_rmb": 5969.0,
+      "mask_nre_usd": 750000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 750.0,
+          "mask_amort_rmb": 5030.0,
+          "chip_all_in_rmb": 8907.0,
+          "som_all_in_rmb": 10998.0,
+          "som_retail_rmb": 22596.0
+        },
+        "5000": {
+          "mask_amort_usd": 150.0,
+          "mask_amort_rmb": 1006.0,
+          "chip_all_in_rmb": 4883.0,
+          "som_all_in_rmb": 6975.0,
+          "som_retail_rmb": 14330.0
+        },
+        "10000": {
+          "mask_amort_usd": 75.0,
+          "mask_amort_rmb": 503.0,
+          "chip_all_in_rmb": 4380.0,
+          "som_all_in_rmb": 6472.0,
+          "som_retail_rmb": 13296.0
+        },
+        "50000": {
+          "mask_amort_usd": 15.0,
+          "mask_amort_rmb": 101.0,
+          "chip_all_in_rmb": 3978.0,
+          "som_all_in_rmb": 6069.0,
+          "som_retail_rmb": 12470.0
+        },
+        "100000": {
+          "mask_amort_usd": 7.5,
+          "mask_amort_rmb": 50.0,
+          "chip_all_in_rmb": 3927.0,
+          "som_all_in_rmb": 6019.0,
+          "som_retail_rmb": 12366.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×4H QAT-4.5b (多层金属 $1.5M) | 早期小批键合($10/$80)",
+      "n_dies": 16,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 94.87,
+      "y_24_firstpass_pct": 74.0,
+      "n_reticles": 3,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 87.09,
+      "c_chip_usd": 578.16,
+      "c_chip_rmb": 3877.0,
+      "c_mod_bare_rmb": 5359.0,
+      "c_som_bom_rmb": 5969.0,
+      "mask_nre_usd": 1500000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 1500.0,
+          "mask_amort_rmb": 10059.0,
+          "chip_all_in_rmb": 13936.0,
+          "som_all_in_rmb": 16028.0,
+          "som_retail_rmb": 32930.0
+        },
+        "5000": {
+          "mask_amort_usd": 300.0,
+          "mask_amort_rmb": 2012.0,
+          "chip_all_in_rmb": 5889.0,
+          "som_all_in_rmb": 7981.0,
+          "som_retail_rmb": 16396.0
+        },
+        "10000": {
+          "mask_amort_usd": 150.0,
+          "mask_amort_rmb": 1006.0,
+          "chip_all_in_rmb": 4883.0,
+          "som_all_in_rmb": 6975.0,
+          "som_retail_rmb": 14330.0
+        },
+        "50000": {
+          "mask_amort_usd": 30.0,
+          "mask_amort_rmb": 201.0,
+          "chip_all_in_rmb": 4078.0,
+          "som_all_in_rmb": 6170.0,
+          "som_retail_rmb": 12676.0
+        },
+        "100000": {
+          "mask_amort_usd": 15.0,
+          "mask_amort_rmb": 101.0,
+          "chip_all_in_rmb": 3978.0,
+          "som_all_in_rmb": 6069.0,
+          "som_retail_rmb": 12470.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×3H QAT-4.25b (Via-Only $0.5M) | 早期小批键合($10/$80)",
+      "n_dies": 12,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 96.55,
+      "y_24_firstpass_pct": 79.39,
+      "n_reticles": 2,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 62.37,
+      "c_chip_usd": 469.92,
+      "c_chip_rmb": 3151.0,
+      "c_mod_bare_rmb": 4626.0,
+      "c_som_bom_rmb": 5236.0,
+      "mask_nre_usd": 500000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 500.0,
+          "mask_amort_rmb": 3353.0,
+          "chip_all_in_rmb": 6504.0,
+          "som_all_in_rmb": 8589.0,
+          "som_retail_rmb": 17646.0
+        },
+        "5000": {
+          "mask_amort_usd": 100.0,
+          "mask_amort_rmb": 671.0,
+          "chip_all_in_rmb": 3822.0,
+          "som_all_in_rmb": 5906.0,
+          "som_retail_rmb": 12134.0
+        },
+        "10000": {
+          "mask_amort_usd": 50.0,
+          "mask_amort_rmb": 335.0,
+          "chip_all_in_rmb": 3487.0,
+          "som_all_in_rmb": 5571.0,
+          "som_retail_rmb": 11446.0
+        },
+        "50000": {
+          "mask_amort_usd": 10.0,
+          "mask_amort_rmb": 67.0,
+          "chip_all_in_rmb": 3218.0,
+          "som_all_in_rmb": 5303.0,
+          "som_retail_rmb": 10894.0
+        },
+        "100000": {
+          "mask_amort_usd": 5.0,
+          "mask_amort_rmb": 34.0,
+          "chip_all_in_rmb": 3185.0,
+          "som_all_in_rmb": 5269.0,
+          "som_retail_rmb": 10826.0
+        }
+      }
+    },
+    {
+      "name": "14nm 4×6H W8A16 (多层金属 $2.0M) | 早期小批键合($10/$80)",
+      "n_dies": 24,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 82.45,
+      "y_stack_pct": 91.6,
+      "y_24_firstpass_pct": 64.31,
+      "n_reticles": 4,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 139.12,
+      "c_chip_usd": 805.99,
+      "c_chip_rmb": 5405.0,
+      "c_mod_bare_rmb": 6902.0,
+      "c_som_bom_rmb": 7512.0,
+      "mask_nre_usd": 2000000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 2000.0,
+          "mask_amort_rmb": 13412.0,
+          "chip_all_in_rmb": 18817.0,
+          "som_all_in_rmb": 20924.0,
+          "som_retail_rmb": 42989.0
+        },
+        "5000": {
+          "mask_amort_usd": 400.0,
+          "mask_amort_rmb": 2682.0,
+          "chip_all_in_rmb": 8087.0,
+          "som_all_in_rmb": 10194.0,
+          "som_retail_rmb": 20945.0
+        },
+        "10000": {
+          "mask_amort_usd": 200.0,
+          "mask_amort_rmb": 1341.0,
+          "chip_all_in_rmb": 6746.0,
+          "som_all_in_rmb": 8853.0,
+          "som_retail_rmb": 18189.0
+        },
+        "50000": {
+          "mask_amort_usd": 40.0,
+          "mask_amort_rmb": 268.0,
+          "chip_all_in_rmb": 5673.0,
+          "som_all_in_rmb": 7780.0,
+          "som_retail_rmb": 15985.0
+        },
+        "100000": {
+          "mask_amort_usd": 20.0,
+          "mask_amort_rmb": 134.0,
+          "chip_all_in_rmb": 5539.0,
+          "som_all_in_rmb": 7646.0,
+          "som_retail_rmb": 15709.0
+        }
+      }
+    },
+    {
+      "name": "28nm 4×6H ($2k晶圆, QAT-4.5b, $0.8M) | 早期小批键合($10/$80)",
+      "n_dies": 24,
+      "dpw_comp": 119,
+      "dpw_rom": 636,
+      "y_rom_pct": 88.24,
+      "y_stack_pct": 91.6,
+      "y_24_firstpass_pct": 64.31,
+      "n_reticles": 4,
+      "c_base_usd": 66.26,
+      "c_stack_usd": 96.33,
+      "c_chip_usd": 618.63,
+      "c_chip_rmb": 4149.0,
+      "c_mod_bare_rmb": 5633.0,
+      "c_som_bom_rmb": 6243.0,
+      "mask_nre_usd": 800000.0,
+      "vol_curve": {
+        "1000": {
+          "mask_amort_usd": 800.0,
+          "mask_amort_rmb": 5365.0,
+          "chip_all_in_rmb": 9513.0,
+          "som_all_in_rmb": 11608.0,
+          "som_retail_rmb": 23848.0
+        },
+        "5000": {
+          "mask_amort_usd": 160.0,
+          "mask_amort_rmb": 1073.0,
+          "chip_all_in_rmb": 5221.0,
+          "som_all_in_rmb": 7316.0,
+          "som_retail_rmb": 15031.0
+        },
+        "10000": {
+          "mask_amort_usd": 80.0,
+          "mask_amort_rmb": 536.0,
+          "chip_all_in_rmb": 4685.0,
+          "som_all_in_rmb": 6779.0,
+          "som_retail_rmb": 13928.0
+        },
+        "50000": {
+          "mask_amort_usd": 16.0,
+          "mask_amort_rmb": 107.0,
+          "chip_all_in_rmb": 4256.0,
+          "som_all_in_rmb": 6350.0,
+          "som_retail_rmb": 13047.0
+        },
+        "100000": {
+          "mask_amort_usd": 8.0,
+          "mask_amort_rmb": 54.0,
+          "chip_all_in_rmb": 4202.0,
+          "som_all_in_rmb": 6297.0,
+          "som_retail_rmb": 12936.0
+        }
+      }
+    }
+  ],
+  "dram3d_baseline": [
+    {
+      "dram_3d_usd_per_gb": 15.0,
+      "c_chip_usd": 680.91,
+      "c_chip_rmb": 4566.0,
+      "c_som_bom_rmb": 5818.0,
+      "mask_nre_per_model_usd": 0
+    },
+    {
+      "dram_3d_usd_per_gb": 20.0,
+      "c_chip_usd": 854.35,
+      "c_chip_rmb": 5729.0,
+      "c_som_bom_rmb": 6993.0,
+      "mask_nre_per_model_usd": 0
+    },
+    {
+      "dram_3d_usd_per_gb": 25.0,
+      "c_chip_usd": 1027.79,
+      "c_chip_rmb": 6892.0,
+      "c_som_bom_rmb": 8168.0,
+      "mask_nre_per_model_usd": 0
+    }
+  ],
+  "amdahl_check": {
+    "at_75tps_baseline_share_pct": 38.5,
+    "at_500tps_hbm_equiv_share_pct": 75.0,
+    "note": "在 75 t/s 低速下骨干占比仅 ~38.5%（低于 V10 的 44% 阈值）；但在 500 t/s 高速下，HBM/DRAM 方案光权重搬运+计算就需要 100–150W（占比 75%–85%），ROM 方案 25W 芯片把整板功耗从 ~160W 压到 ~45W（节能 >70%）。"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "branch": "cand-01",
+  "clock_mhz": 800.0,
+  "corner": "TT 55°C · 0.80V",
+  "decode_total_us": 1373.53889,
+  "decode_tps": 728.0463678753209,
+  "ecc_die_yield_pct": 99.99994132741818,
+  "ecc_scheme": "BCH-512 (t=4)",
+  "golden_checkpoints": [
+    {
+      "event": "L0_ENTRY",
+      "layer": 0,
+      "t_us": 15.0
+    },
+    {
+      "event": "MID_ATTN_OVERLAP",
+      "layer": 20,
+      "t_us": 687.0
+    },
+    {
+      "event": "LM_HEAD_SAMPLE",
+      "layer": 39,
+      "t_us": 1374.0
+    }
+  ],
+  "model": "Qwen4-35B-A3B",
+  "raw_ber_coupled": 5.25082751438453e-6,
+  "skydive_concurrent_tps": 540.0,
+  "ttft_1k_ms": 374.5833333333333
+}

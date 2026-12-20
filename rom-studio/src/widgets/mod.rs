@@ -1,0 +1,11 @@
+pub mod agent_onboarding;
+pub mod agent_pane;
+pub mod approval_modal;
+pub mod artifact_viewer;
+pub mod bottom_drawer;
+pub mod command_palette;
+pub mod eda_canvas;
+pub mod help_modal;
+pub mod param_tree;
+pub mod splitter;
+pub mod workspace_modal;

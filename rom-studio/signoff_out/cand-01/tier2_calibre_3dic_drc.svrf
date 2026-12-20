@@ -1,0 +1,18 @@
+// ROM-3D Studio v4 — Tier-2 Calibre 3DIC Hybrid-Bond & TSV Signoff Rules
+// Model: Qwen4-35B-A3B | Base: 14nm | Target: BEOL-14B2 | Stack: 4x4H (16 dies)
+LAYER CuPad 101
+LAYER TSV 102
+LAYER Active 103
+LAYER DieBoundary 104
+RULECHECK HBOND_PITCH_MIN {
+@ Hybrid bond Cu pad pitch >= 10.0 um (14400 pads / 1.44 mm2)
+EXT CuPad < 10.0 SINGULAR ABUT<90
+}
+RULECHECK TSV_KOZ_MIN {
+@ TSV Keep-Out Zone >= 2.5 um around 20.0 um pitch Cu TSVs (10800/tile)
+ENC TSV Active < 2.5
+}
+RULECHECK WAFER_BOW_DENSITY {
+@ Suhir thermo-mechanical bow 4.80 um <= 10.0 um (Cu BEOL density check)
+DENSITY CuPad DieBoundary > 0.45 PRINT bow_density.rpt
+}

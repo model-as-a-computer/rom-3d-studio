@@ -1,0 +1,100 @@
+* ROM-3D Studio V4.4 — Nonlinear BSIM4 (Level 54) Via-ROM Bitcell + 6T StrongARM Sense-Amp + 100-Run MC
+* Model: Qwen4-35B-A3B | BEOL: 14B2 (64nm) | Corner: SS 85°C · 0.72V
+.TEMP 85.0
+.MODEL nmos_14 nmos level=54 version=4.8.2 vth0=0.275 u0=0.0380 toxe=1.6n vsat=1.2e5
+.MODEL pmos_14 pmos level=54 version=4.8.2 vth0=-0.275 u0=0.0186 toxe=1.6n vsat=9.0e4
+.MODEL nmos_cell nmos level=54 version=4.8.2 vth0=0.315 u0=0.0296 toxe=1.8n vsat=1.0e5
+
+VDD vdd 0 DC 0.7200
+VPRE pre_b 0 PWL(0n 0.0 0.04n 0.0 0.06n 0.7200 2.0n 0.7200)
+VWL wl 0 PWL(0n 0.0 0.06n 0.0 0.14n 0.7200 2.0n 0.7200)
+VSAE sae 0 PWL(0n 0.0 1.20n 0.0 1.24n 0.7200 2.0n 0.7200)
+VOS bl_sa bl_sa_eff DC 0.0
+
+* StrongARM Precharge PMOS Transistors
+Mpre_bl  bl_sa  pre_b vdd vdd pmos_14 L=45n W=1.2u
+Mpre_blb blb_sa pre_b vdd vdd pmos_14 L=45n W=1.2u
+Mpre_sap sa_p   sae   vdd vdd pmos_14 L=45n W=800n
+Mpre_san sa_n   sae   vdd vdd pmos_14 L=45n W=800n
+Mpre_fn  sa_fn  sae   vdd vdd pmos_14 L=45n W=600n
+Mpre_fp  sa_fp  sae   vdd vdd pmos_14 L=45n W=600n
+
+Rseg0 bl_sa n1 7.5538
+Cseg0 bl_sa 0 1.44000f
+Rseg1 n1 n2 7.5538
+Cseg1 n1 0 1.44000f
+Rseg2 n2 n3 7.5538
+Cseg2 n2 0 1.44000f
+Rseg3 n3 n4 7.5538
+Cseg3 n3 0 1.44000f
+Rseg4 n4 n5 7.5538
+Cseg4 n4 0 1.44000f
+Rseg5 n5 n6 7.5538
+Cseg5 n5 0 1.44000f
+Rseg6 n6 n7 7.5538
+Cseg6 n6 0 1.44000f
+Rseg7 n7 n8 7.5538
+Cseg7 n7 0 1.44000f
+Rseg8 n8 n9 7.5538
+Cseg8 n8 0 1.44000f
+Rseg9 n9 n10 7.5538
+Cseg9 n9 0 1.44000f
+Rseg10 n10 n11 7.5538
+Cseg10 n10 0 1.44000f
+Rseg11 n11 n12 7.5538
+Cseg11 n11 0 1.44000f
+Rseg12 n12 n13 7.5538
+Cseg12 n12 0 1.44000f
+Rseg13 n13 n14 7.5538
+Cseg13 n13 0 1.44000f
+Rseg14 n14 n15 7.5538
+Cseg14 n14 0 1.44000f
+Rseg15 n15 n16 7.5538
+Cseg15 n15 0 1.44000f
+Cseg16 n16 0 1.44000f
+Cblb blb_sa 0 24.48000f
+
+* Real BSIM4 Via-ROM Access NMOS + Via Contact Resistance + Bitline Keeper
+Mcell n16 wl vcell 0 nmos_cell L=45n W=62n
+Rvia vcell 0 75739.6
+Rclamp n16 vdd 27678.0
+
+* Real 6T StrongARM Dynamic Latch Sense Amplifier
+Msa_tail sa_tail sae 0 0 nmos_14 L=45n W=2.0u
+M_in_n   sa_fn   bl_sa_eff sa_tail 0 nmos_14 L=45n W=1.4u
+M_in_p   sa_fp   blb_sa    sa_tail 0 nmos_14 L=45n W=1.4u
+Msa_nl   sa_n    sa_p sa_fn 0 nmos_14 L=45n W=1.0u
+Msa_nr   sa_p    sa_n sa_fp 0 nmos_14 L=45n W=1.0u
+Msa_pl   sa_n    sa_p vdd vdd pmos_14 L=45n W=1.0u
+Msa_pr   sa_p    sa_n vdd vdd pmos_14 L=45n W=1.0u
+
+.TRAN 12p 1.8n
+.CONTROL
+set noaskquit
+run
+let dv_bl = v(blb_sa) - v(bl_sa)
+let v_latch = v(sa_n) - v(sa_p)
+meas tran bsim4_dv_nom find dv_bl at=1.20n
+meas tran sa_latch_nom find v_latch at=1.70n
+print bsim4_dv_nom sa_latch_nom
+set mc_runs = 100
+set mc_pass = 0
+set run_i = 1
+while $run_i <= $mc_runs
+let v_os = agauss(0, 0.0266, 1)
+let vth_c = agauss(0.3150, 0.015, 1)
+alter @vos[dc] = $&v_os
+altermod nmos_cell vth0 = $&vth_c
+reset
+run
+let vl_cur = v(sa_n) - v(sa_p)
+meas tran vlm find vl_cur at=1.70n
+if $&vlm > 0.360
+set mc_pass = `expr $mc_pass + 1`
+end
+destroy $curplot
+set run_i = `expr $run_i + 1`
+end
+echo "BSIM4_MC_DONE runs=$mc_runs pass=$mc_pass"
+.ENDC
+.END

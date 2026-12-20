@@ -1,0 +1,81 @@
+{
+  "stages": [
+    {
+      "stage": 1,
+      "name": "Startup + i18n ZH + Light Theme",
+      "pass": true,
+      "detail": "Qwen4-35B-A3B cand-01: 8/8 PASS · BOM ¥5859 · 5fps 540 t/s · ΔT +4.96°C · IR 24.8mV"
+    },
+    {
+      "stage": 2,
+      "name": "Parametric DSE + Undo/Redo",
+      "pass": true,
+      "detail": "6H BOM ¥7365 (6/8 gates) · 7A node BOM ¥11916 · Undo restored 8/8 (¥5859)"
+    },
+    {
+      "stage": 3,
+      "name": "Physical 2D/2.5D/3D + Optical Zoom & Ruler",
+      "pass": true,
+      "detail": "2.5D -> 2D Floorplan optical zoom 2.46x + spatial ruler measured + Fit restored"
+    },
+    {
+      "stage": 4,
+      "name": "Tier-1 Real ngspice-47 + Verilator 5.054 (TT 55°C)",
+      "pass": true,
+      "detail": "ngspice-47 64nm=162.28mV (267 pts) · 48nm=78.98mV (<80mV cliff) · Verilator VCD=21258B (11 ch) · Header jitter=0.0px · 1472ms"
+    },
+    {
+      "stage": 5,
+      "name": "Real Verilator VCD + ngspice AMS in wellen Scope",
+      "pass": true,
+      "detail": "Auto-loaded `verilator_14b2_tt_55_.vcd` (11 ch, 3 ECC fix, A=14.59ns, B=30.96ns, die_z=D2)"
+    },
+    {
+      "stage": 6,
+      "name": "PVT Monotonicity Stress (SS 85°C 0.72V)",
+      "pass": true,
+      "detail": "ngspice-47 dropped 162.28mV -> 142.72mV (-19.56mV, 267pts) · ΔT +4.96°C -> +6.70°C · IR 24.8 -> 37.3mV · Verilator SS VCD=20803B (11 ch)"
+    },
+    {
+      "stage": 7,
+      "name": "Local Codex App-Server + MCP Co-Design Turn",
+      "pass": true,
+      "detail": "Authenticated local codex executed live `Sweep Pareto` MCP turn cleanly (8/8 PASS)"
+    },
+    {
+      "stage": 8,
+      "name": "Host-Gated Tier-2 Foundry Pack + SHA-256 Audit",
+      "pass": true,
+      "detail": "ApprovalModal approved -> 10/10 files (52,797 bytes) independently SHA-256 verified against `manifest.sha256` + Inline Deck Viewer verified"
+    },
+    {
+      "stage": 9,
+      "name": "Save .romproj & Cold-Restart Restore",
+      "pass": true,
+      "detail": "Cold-restarted binary restored `qwen4_skydive_v3` + lang=zh + theme=light + 8/8 PASS (¥5859, 5fps 540 t/s)"
+    }
+  ],
+  "metrics": {
+    "tt55_ngspice_dv_mv": 162.28,
+    "tt55_ngspice_48nm_dv_mv": 78.98,
+    "tt55_ngspice_pts": 267,
+    "tt55_verilator_vcd_bytes": 21258,
+    "topbar_jitter_px": 0.0,
+    "ss85_ngspice_dv_mv": 142.72,
+    "ss85_delta_t_c": 6.7,
+    "ss85_pdn_peak_mv": 37.34,
+    "ss85_verilator_vcd_bytes": 20803,
+    "tier2_files_verified": 10,
+    "tier2_total_bytes": 52797
+  },
+  "screenshots": [
+    "/Users/ychen/home/model-as-a-computer/rom-studio/media/e2e_full_sim_report/e2e_01_explore_zh_light.png",
+    "/Users/ychen/home/model-as-a-computer/rom-studio/media/e2e_full_sim_report/e2e_02_physical_2d_zoom_ruler.png",
+    "/Users/ychen/home/model-as-a-computer/rom-studio/media/e2e_full_sim_report/e2e_03_verify_tt55_ngspice_verilator.png",
+    "/Users/ychen/home/model-as-a-computer/rom-studio/media/e2e_full_sim_report/e2e_04_physical_verilator_scope.png",
+    "/Users/ychen/home/model-as-a-computer/rom-studio/media/e2e_full_sim_report/e2e_05_verify_ss85_solvers.png",
+    "/Users/ychen/home/model-as-a-computer/rom-studio/media/e2e_full_sim_report/e2e_06_tier2_signoff_artifact_viewer.png"
+  ],
+  "total_elapsed_s": 35.19,
+  "all_passed": true
+}

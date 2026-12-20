@@ -1,0 +1,14 @@
+{
+  "model_type": "qwen3_8_hybrid",
+  "_name_or_path": "Qwen3.8-27B",
+  "text_config": {
+    "num_hidden_layers": 64,
+    "hidden_size": 5120,
+    "intermediate_size": 22528,
+    "num_attention_heads": 24,
+    "num_key_value_heads": 4,
+    "head_dim": 256,
+    "vocab_size": 248320,
+    "full_attention_interval": 4
+  }
+}

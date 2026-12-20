@@ -1,0 +1,24 @@
+{
+  "bitwidths": {
+    "bulk_layers_bits": 4.25,
+    "dense_attn_bits": 6.5,
+    "router_scale_bits": 16.0,
+    "sensitive_layers_bits": 8.5
+  },
+  "branch": "cand-01",
+  "delta_ppl": 0.08,
+  "hardware_ecc_protection": "BCH-512 (t=4)",
+  "model": "Qwen4-35B-A3B",
+  "num_layers": 40,
+  "ppl_gate_pass": true,
+  "quant_profile": "Q2: QAT-4.5b Mixed",
+  "rom_ber_training_noise_injection": 5.25082751438453e-6,
+  "uep_cool_sram_layers": [
+    "L0",
+    "L1",
+    "L38",
+    "L39",
+    "router_gates",
+    "scale_factors"
+  ]
+}
