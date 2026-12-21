@@ -1,5 +1,5 @@
 // ROM-3D Studio V4.4 — Synthesizable GF(2^10) BCH(512,472,t=4) Hardware RTL + ngspice-47 Co-Sim
-// Model: Qwen4-35B-A3B (40L) | Config: Qwen4-35B-A3B · 4×4H Q2 · 16K(14nm) · BCH-4 · 14B2 | Corner: SS 85°C · 0.72V
+// Model: Qwen4-35B-A3B (40L) | Config: Qwen4-35B-A3B · 4×4H Q2 · 16K(14nm) · BCH-4 · 14B2 | Corner: TT 55°C · 0.80V
 `timescale 1ns/1ps
 
 /*verilator tracing_off*/
@@ -211,15 +211,15 @@ bit is_vit, is_qsa, hit, selftest_ok;
 logic [31:0] prev_addr;
 logic [15:0] prev_synd;
 
-bl_lut[0] = 44.3096; bl_lut[1] = 83.0173; bl_lut[2] = 110.1944; bl_lut[3] = 129.2754;
-bl_lut[4] = 142.6715; bl_lut[5] = 152.0766; bl_lut[6] = 124.5937; bl_lut[7] = 63.0342;
-    tier_ir_mv[0] = 36.8433;
-    tier_ir_mv[1] = 37.0948;
-    tier_ir_mv[2] = 37.2609;
-    tier_ir_mv[3] = 37.3416;
-p_base_w    = 14.0623;
-p_dec_w     = 20.3870;
-p_burst_w   = 27.8437;
+bl_lut[0] = 51.9801; bl_lut[1] = 96.4376; bl_lut[2] = 126.9397; bl_lut[3] = 147.8669;
+bl_lut[4] = 162.2239; bl_lut[5] = 172.0736; bl_lut[6] = 142.7780; bl_lut[7] = 73.6132;
+    tier_ir_mv[0] = 23.4590;
+    tier_ir_mv[1] = 24.1470;
+    tier_ir_mv[2] = 24.6010;
+    tier_ir_mv[3] = 24.8248;
+p_base_w    = 9.5000;
+p_dec_w     = 17.3083;
+p_burst_w   = 26.5141;
 rng         = 64'h9e3779b97e887b80;
 win_fixed   = 0;
 win_uncorr  = 0;
@@ -244,7 +244,7 @@ for (int e = 0; e < 5; e = e + 1) tb_rx_cw[e * 73 + 5] = ~tb_rx_cw[e * 73 + 5];
 if (!tb_uncorr) selftest_ok = 1'b0;
 
 // Reset to time 0-relative clean VCD trace
-$dumpfile("/Users/ychen/home/model-as-a-computer/rom-studio/signoff_out/tier1/verilator_14b2_ss_85_.vcd");
+$dumpfile("/Users/ychen/home/model-as-a-computer/rom-studio/signoff_out/tier1/verilator_14b2_tt_55_.vcd");
 $dumpvars(0, rom_bch512_tb);
 
 // Phase 2: 64-Cycle Real Hardware BCH + 3D-ROM Controller + ngspice-47 Mixed-Signal VCD Capture
@@ -264,10 +264,10 @@ rng = rng ^ (rng << 13); rng = rng ^ (rng >> 7); rng = rng ^ (rng << 17);
 tb_payload = {{7{rng}}, rng[23:0]};
 #0.001;
 tb_rx_cw = tb_enc_cw;
-hit = (rom_rd_en && ((rng & 64'hFFFF) < 16001));
+hit = (rom_rd_en && ((rng & 64'hFFFF) < 5243));
 if (hit) begin
 rng = rng ^ (rng << 13); rng = rng ^ (rng >> 7); rng = rng ^ (rng << 17);
-flips = (1 != 0 && ((rng % 100) < 28)) ? 2 : 1;
+flips = (0 != 0 && ((rng % 100) < 28)) ? 2 : 1;
 for (int e = 0; e < flips; e = e + 1) begin
 rng = rng ^ (rng << 13); rng = rng ^ (rng >> 7); rng = rng ^ (rng << 17);
 bit_pos = int'(rng % 512);
@@ -311,14 +311,14 @@ end else begin
 pdn_ir_droop_mv = tier_ir_mv[die_idx] * (0.64 + 0.20 * ((s < 4) ? (s / 3.0) : ((7 - s) / 3.0)));
 p_chip_inst_w   = p_dec_w * (0.92 + 0.08 * ((s < 4) ? 1.0 : 0.4));
 end
-#0.1736;
+#0.1562;
 end
 end
 $dumpoff;
 
 // Phase 3: 2,000-Codeword Real Hardware GF(2^10) BCH Encode->Corrupt->Decode + 10,000-CW Signoff Pass
 mc_rng = 64'h524f_4d33_4453_5455 ^ (552) ^ (4 << 16);
-exp_neg_lam = 9.904195351168e-1;
+exp_neg_lam = 9.971060834322e-1;
 total_flips = 0; max_err_cw = 0; uncorr_cws = 0;
 for (cw = 0; cw < STAT_MC_CWS; cw = cw + 1) begin
 errs = 0;
