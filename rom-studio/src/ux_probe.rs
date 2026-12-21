@@ -53,6 +53,15 @@ pub struct StudioUxSnapshot {
     pub artifact_viewer_open: bool,
     pub approval_open: bool,
     pub dock_mode: String,
+    // V5.0 Canvas-First Ribbon + Tabbed MDI telemetry
+    pub ribbon_tab: String,
+    pub ribbon_collapsed: bool,
+    pub doc_tab: String,
+    pub secondary_doc_tab: String,
+    pub viewport_layout: String,
+    pub inspector_open: bool,
+    pub agent_open: bool,
+    pub drawer_open: bool,
     pub controls: BTreeMap<String, ControlSnapshot>,
 }
 

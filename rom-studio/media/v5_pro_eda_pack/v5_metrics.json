@@ -1,0 +1,96 @@
+{
+  "ribbon_1280_audit": {
+    "EN_Home": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_h_cand",
+      "body_right_px": 836.2,
+      "margin_px": 6.0
+    },
+    "EN_Explore": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_e_cfg",
+      "body_right_px": 800.7,
+      "margin_px": 6.0
+    },
+    "EN_Physical": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_p_sc_full",
+      "body_right_px": 833.8,
+      "margin_px": 6.0
+    },
+    "EN_Verify": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_v_4up",
+      "body_right_px": 914.2,
+      "margin_px": 6.0
+    },
+    "EN_ViewAi": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_w_reset",
+      "body_right_px": 722.1,
+      "margin_px": 6.0
+    },
+    "ZH_Home": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_h_cand",
+      "body_right_px": 784.3,
+      "margin_px": 6.0
+    },
+    "ZH_Explore": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_e_cfg",
+      "body_right_px": 781.1,
+      "margin_px": 6.0
+    },
+    "ZH_Physical": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_p_sc_full",
+      "body_right_px": 818.4,
+      "margin_px": 6.0
+    },
+    "ZH_Verify": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_v_4up",
+      "body_right_px": 851.1,
+      "margin_px": 6.0
+    },
+    "ZH_ViewAi": {
+      "top_right_px": 1274.0,
+      "body_sentinel": "rb_w_reset",
+      "body_right_px": 633.1,
+      "margin_px": 6.0
+    }
+  },
+  "focus1up_1440_canvas_pct": 75.75,
+  "focus1up_1440_shell_rect": [
+    0.0,
+    0.0,
+    1440.0,
+    880.0
+  ],
+  "focus1up_1440_canvas_rect": [
+    44.0,
+    146.0,
+    1352.0,
+    710.0
+  ],
+  "die_z_hud_clicked_z": 3,
+  "zen_1440_canvas_pct": 97.27,
+  "zen_1440_canvas_rect": [
+    0.0,
+    0.0,
+    1440.0,
+    856.0
+  ],
+  "ribbon_body_expanded_h": 68.0,
+  "ribbon_collapse_reclaimed_px": 68.0,
+  "ribbon_collapsed_1440_canvas_pct": 83.01,
+  "focus1up_1280_canvas_pct": 73.34,
+  "focus1up_1280_canvas_rect": [
+    44.0,
+    146.0,
+    1192.0,
+    630.0
+  ],
+  "runtime_error_count": 0
+}

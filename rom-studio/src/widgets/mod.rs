@@ -7,5 +7,6 @@ pub mod command_palette;
 pub mod eda_canvas;
 pub mod help_modal;
 pub mod param_tree;
+pub mod ribbon_bar;
 pub mod splitter;
 pub mod workspace_modal;

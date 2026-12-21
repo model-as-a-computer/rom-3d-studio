@@ -8,8 +8,10 @@
 //! - Interactive A/B oscilloscope waveform cursors (`Δt`/`ΔV`/`dV/dt`) on SPICE3 transient.
 //! - All 10 Tier-2 artifacts clickable to launch inline file inspection.
 
-use crate::i18n::{pareto_axis_label, pareto_axis_short, tr};
-use crate::model::{CadTool, DockMode, FieldOverlay, PaneId, Perspective, StudioState, ViewMode};
+use crate::i18n::{gate_name_tr, pareto_axis_label, pareto_axis_short, tr};
+use crate::model::{
+    CadTool, DocTab, DockMode, FieldOverlay, PaneId, StudioState, ViewMode, ViewportLayout,
+};
 use crate::theme::CanvasPalette;
 use makepad_widgets::*;
 use rom_studio::physics::{
@@ -26,6 +28,8 @@ pub enum InternalSplitKind {
     VerifyX,
     VerifyY,
     ScopeX,
+    Split2UpX,
+    Split2UpY,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -33,6 +37,7 @@ pub enum EdaCanvasAction {
     #[default]
     None,
     SelectParetoDesign(DesignParams, String),
+    SelectDieZ(usize),
     ProbeCell { x: usize, y: usize, block: Option<String> },
     OrbitChanged(f64, f64),
     Camera2DChanged { zoom: f64, pan_x: f64, pan_y: f64 },
@@ -134,6 +139,8 @@ pub struct EdaCanvas {
     #[rust]
     die_2d_fit_sz: f64,
     #[rust]
+    cad_3d_rect: Rect,
+    #[rust]
     base_block_rects: Vec<(String, Rect)>,
     #[rust]
     spice_plot_rect: Rect,
@@ -145,6 +152,16 @@ pub struct EdaCanvas {
     split_rects: Vec<(InternalSplitKind, Rect, Rect)>, // (kind, hit_rect, parent_rect)
     #[rust]
     manifest_row_rects: Vec<(usize, Rect)>,
+    #[rust]
+    die_z_btn_rects: Vec<(usize, Rect)>,
+    #[rust]
+    signoff_code_rect: Rect,
+    #[rust]
+    signoff_scroll_line: usize,
+    #[rust]
+    signoff_max_scroll_line: usize,
+    #[rust]
+    last_signoff_idx: usize,
     #[rust]
     drag_mode: DragMode,
     #[rust]
@@ -396,6 +413,10 @@ impl EdaCanvas {
             add("die_2d_rect", self.die_2d_rect);
             add("die_2d_vp", self.die_2d_vp);
             add("spice_plot_rect", self.spice_plot_rect);
+            if self.scope_wave_rect.size.x > 1.0 {
+                add("scope_wave_rect", self.scope_wave_rect);
+                add("scope_minimap_rect", self.scope_minimap_rect);
+            }
         }
         for &(pane, r) in &self.max_btn_rects {
             let k = match pane {
@@ -418,6 +439,8 @@ impl EdaCanvas {
                 InternalSplitKind::VerifyX => "split_verify_x",
                 InternalSplitKind::VerifyY => "split_verify_y",
                 InternalSplitKind::ScopeX => "split_scope_x",
+                InternalSplitKind::Split2UpX => "split_2up_x",
+                InternalSplitKind::Split2UpY => "split_2up_y",
             };
             add(k, r);
         }
@@ -426,6 +449,9 @@ impl EdaCanvas {
         }
         for &(idx, r) in &self.scope_row_rects {
             add(&format!("scope_ch_{idx}"), r);
+        }
+        for &(z, r) in &self.die_z_btn_rects {
+            add(&format!("die_z_hud_{z}"), r);
         }
     }
 
@@ -649,6 +675,7 @@ impl EdaCanvas {
         let pal = self.pal();
         let lang = st.layout.lang;
         let is_max = st.maximized_pane == Some(PaneId::CadTwin);
+        self.cad_3d_rect = r;
         self.v_rect(r.pos.x, r.pos.y, r.size.x, r.size.y, pal.bg_cad, None);
         self.hdr_rects.push((PaneId::CadTwin, Rect { pos: r.pos, size: dvec2(r.size.x, 30.0) }));
 
@@ -856,9 +883,16 @@ impl EdaCanvas {
         self.txt(cx, p_y.0 + 3.0, p_y.1, pal.txt_pass, "+Y");
         self.txt(cx, p_z.0 - 5.0, p_z.1 - 12.0, pal.txt_accent, "+Z");
 
-        // Top-right Maximize button + Colorbar below it
-        self.draw_max_btn(cx, PaneId::CadTwin, is_max, r.pos.x + r.size.x, r.pos.y + 8.0);
-        self.draw_colorbar(cx, st, r.pos.x + r.size.x, r.pos.y + 32.0, (r.size.y - 46.0).min(220.0));
+        // Top-right Maximize button (only in multi-pane Split2Up/Overview4Up!) + Colorbar cleanly below it / Exit-Zen pill
+        let cb_top = if st.viewport_layout == ViewportLayout::Zen {
+            r.pos.y + 42.0
+        } else if st.viewport_layout == ViewportLayout::Focus1Up && st.maximized_pane.is_none() {
+            r.pos.y + 12.0
+        } else {
+            self.draw_max_btn(cx, PaneId::CadTwin, is_max, r.pos.x + r.size.x, r.pos.y + 8.0);
+            r.pos.y + 32.0
+        };
+        self.draw_colorbar(cx, st, r.pos.x + r.size.x, cb_top, (r.size.y - 54.0).min(220.0));
 
         // Top-Left HUD Pill (strictly clears right colorbar at ALL widths down to 1280x800!)
         let h1_w = safe_clamp(r.size.x - 102.0, 140.0, 316.0);
@@ -964,6 +998,7 @@ impl EdaCanvas {
     // -------------------------------------------------------------------------
     // EXPLORE PERSPECTIVE (Live Twin + Draggable Splitters + Pareto + Diff Matrix)
     // -------------------------------------------------------------------------
+    #[allow(dead_code)]
     fn draw_explore(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
         if let Some(max_p) = st.maximized_pane {
             match max_p {
@@ -1694,7 +1729,7 @@ impl EdaCanvas {
                     } else {
                         format!("〜 {} · D{} @ {:.2}ns ({})", tr(lang, "Scope Cross-Probe", "示波器交叉探针"), die_idx, ca, fsm)
                     };
-                    let sw = (text_px_w(&slbl, 7.2) + 22.0).clamp(180.0, (vp.size.x * 0.72).max(180.0));
+                    let sw = (text_px_w(&slbl, 7.6) + 26.0).clamp(190.0, (vp.size.x - 16.0).max(190.0));
                     let (bg, br, tc) = if ecc_hit {
                         if pal.is_light {
                             (vec4(0.996, 0.925, 0.925, 0.96), pal.txt_fail, pal.txt_fail)
@@ -2451,10 +2486,13 @@ impl EdaCanvas {
             let ry = hy + 16.0 + i as f64 * rh;
             let row_rect = Rect { pos: dvec2(inner.pos.x + 4.0, ry - 1.0), size: dvec2(inner.size.x - 8.0, rh - 0.5) };
             self.manifest_row_rects.push((i, row_rect));
-            if i % 2 == 1 {
+            let is_sel = st.doc_tab == DocTab::SignoffPack && st.selected_signoff_idx == i;
+            if is_sel {
+                self.v_rect(row_rect.pos.x, row_rect.pos.y, row_rect.size.x, row_rect.size.y, pal.bg_row_hi, Some(pal.txt_accent));
+            } else if i % 2 == 1 {
                 self.v_rect(row_rect.pos.x, row_rect.pos.y, row_rect.size.x, row_rect.size.y, pal.bg_row_alt, None);
             }
-            self.txt(cx, c0, ry + 0.5, pal.txt_cyan, &fname);
+            self.txt(cx, c0, ry + 0.5, if is_sel { pal.txt_primary } else { pal.txt_cyan }, &fname);
             self.txt(cx, c1, ry + 0.5, pal.txt_muted, &role);
             self.txt(
                 cx,
@@ -2464,6 +2502,571 @@ impl EdaCanvas {
                 &sha,
             );
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // V5.0 HERO DEEP-DIVE DOCUMENT RENDERERS (1-Up Focus / 2-Up Split / 4-Up / Zen)
+    // -------------------------------------------------------------------------
+    fn draw_doc_tab(&mut self, cx: &mut Cx2d, st: &StudioState, tab: DocTab, r: Rect, is_hero: bool) {
+        match tab {
+            DocTab::PhysicalTwin => {
+                match st.view_mode {
+                    ViewMode::Floorplan2D => self.draw_2d_floorplan(cx, st, r, false),
+                    ViewMode::Exploded25D => {
+                        self.draw_iso_stack(cx, st, r, true);
+                        if is_hero && r.size.x >= 820.0 {
+                            self.draw_hero_cad_hud(cx, st, r);
+                        }
+                    }
+                    ViewMode::Cutaway3D => {
+                        self.draw_iso_stack(cx, st, r, false);
+                        if is_hero && r.size.x >= 820.0 {
+                            self.draw_hero_cad_hud(cx, st, r);
+                        }
+                    }
+                }
+            }
+            DocTab::ParetoDse => {
+                if is_hero && r.size.x >= 820.0 {
+                    self.draw_hero_pareto(cx, st, r);
+                } else {
+                    self.draw_pareto_plot(cx, st, r);
+                }
+            }
+            DocTab::SpiceBitline => {
+                if is_hero && r.size.x >= 820.0 {
+                    self.draw_hero_spice(cx, st, r);
+                } else {
+                    self.draw_verify_spice(cx, st, r);
+                }
+            }
+            DocTab::PdnWarpage => {
+                if is_hero && r.size.y >= 460.0 {
+                    self.draw_hero_pdn_warpage(cx, st, r);
+                } else {
+                    self.draw_verify_irdrop_warpage(cx, st, r);
+                }
+            }
+            DocTab::BerEcc => {
+                if is_hero && r.size.x >= 820.0 {
+                    self.draw_hero_ber_ecc(cx, st, r);
+                } else {
+                    self.draw_verify_ber_cliff(cx, st, r);
+                }
+            }
+            DocTab::MixedScope => {
+                self.draw_scope(cx, st, r);
+            }
+            DocTab::SignoffPack => {
+                if r.size.x >= 720.0 {
+                    self.draw_hero_signoff_master_detail(cx, st, r);
+                } else {
+                    self.draw_verify_manifest(cx, st, r);
+                }
+            }
+        }
+    }
+
+    /// Floating Cross-Probe + Direct Die-Z Mini-Selector HUD on 3D/2.5D Hero Viewport!
+    fn draw_hero_cad_hud(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
+        let pal = self.pal();
+        let lang = st.layout.lang;
+        let active_z = st.die_z.min(st.sol.thermal.num_z.saturating_sub(1));
+        let (px_c, py_c) = (st.probe_cell.0.min(15), st.probe_cell.1.min(15));
+        let t_probe = st.sol.thermal.sample_c(px_c, py_c, active_z);
+        let ir_probe = st.sol.circuit.pdn.ir_drop_mv[active_z][py_c * 16 + px_c];
+        let ber_probe = st
+            .sol
+            .circuit
+            .raw_ber_grid_layers
+            .get(active_z)
+            .and_then(|g| g.get(py_c * 16 + px_c))
+            .copied()
+            .unwrap_or_else(|| st.sol.circuit.raw_ber_grid[py_c * 16 + px_c]);
+
+        let tier_peak_ir = st
+            .sol
+            .circuit
+            .pdn
+            .per_tier_peak_mv
+            .get(active_z)
+            .copied()
+            .unwrap_or(st.sol.circuit.pdn.peak_ir_mv);
+        let pbox_w = 264.0;
+        let px_box = r.pos.x + r.size.x - 66.0 - pbox_w;
+        let py_box = if st.viewport_layout == ViewportLayout::Zen {
+            r.pos.y + 42.0
+        } else {
+            r.pos.y + 12.0
+        };
+        self.hud_rbox(px_box, py_box, pbox_w, 134.0, 5.0, pal.bg_hud, pal.txt_accent);
+        let z_name = if active_z == 0 {
+            tr(lang, "Base Logic Die", "底层算力芯片").to_string()
+        } else {
+            format!("{} D{}", tr(lang, "ROM Tier", "ROM 堆叠层"), active_z - 1)
+        };
+        self.bold(cx, px_box + 10.0, py_box + 8.0, pal.txt_cyan, &format!("{} · {z_name}", tr(lang, "3D Telemetry", "3D 实时遥测")));
+        self.txt(cx, px_box + 10.0, py_box + 27.0, pal.txt_pass, &format!("{}: {:.1}°C (+{:.1}°C) · {:.1}mV", tr(lang, "Tier", "本层"), t_probe, st.sol.thermal.dt_hotspot_c, tier_peak_ir));
+        self.txt(cx, px_box + 10.0, py_box + 44.0, pal.txt_primary, &format!("{} IR: {:.1}mV · Bow: {:.1}µm", tr(lang, "Probe", "探针"), ir_probe, st.sol.warpage.bow_um));
+        self.txt(cx, px_box + 10.0, py_box + 61.0, pal.txt_secondary, &format!("ΔVs: {:.1}mV · BER: {:.1e}", st.sol.circuit.bitline.dv_sense_strobe_mv, ber_probe));
+        self.txt(cx, px_box + 10.0, py_box + 78.0, pal.txt_warn, &format!("{} · {} · {}", st.params.corner.code(), st.params.beol.code(), st.params.logic_node.code()));
+        self.txt(cx, px_box + 10.0, py_box + 96.0, pal.txt_muted, &format!("5fps: {:.0} t/s · BOM: ¥{:.0}", st.sol.timing.skydive_concurrent_tps, st.sol.econ.som_all_in_rmb));
+        self.txt(cx, px_box + 10.0, py_box + 114.0, pal.txt_dim, tr(lang, "Drag 360° Orbit · Scroll Zoom", "左键 360° 旋转 · 滚轮缩放"));
+
+        // Direct Clickable Die Z-Stack Mini-Selector right below telemetry HUD (supports full 1H..12H!)
+        let h_tiers = st.params.effective_stack_layers().clamp(1, 12);
+        let zbox_y = py_box + 144.0;
+        let row_step = if h_tiers <= 6 { 22.0 } else { 17.0 };
+        let btn_h = if h_tiers <= 6 { 19.0 } else { 15.0 };
+        let zbox_h = 30.0 + ((h_tiers + 1) as f64) * row_step;
+        if zbox_y + zbox_h < r.pos.y + r.size.y - 12.0 {
+            self.hud_rbox(px_box, zbox_y, pbox_w, zbox_h, 5.0, pal.bg_hud, pal.border_card);
+            self.bold(cx, px_box + 10.0, zbox_y + 7.0, pal.txt_primary, tr(lang, "Direct Die Z-Stack Selector", "逐层裸片直选 (点击切换)"));
+            for z in (0..=h_tiers).rev() {
+                let row_i = h_tiers - z;
+                let ry = zbox_y + 26.0 + row_i as f64 * row_step;
+                let br = Rect { pos: dvec2(px_box + 8.0, ry), size: dvec2(pbox_w - 16.0, btn_h) };
+                self.die_z_btn_rects.push((z, br));
+                let sel = active_z == z;
+                let bg = if sel { pal.bg_row_hi } else { pal.bg_pill };
+                let st_c = if sel { pal.txt_accent } else { pal.border_card };
+                self.hud_rbox(br.pos.x, br.pos.y, br.size.x, br.size.y, 3.0, bg, st_c);
+                let z_t = st.sol.thermal.sample_c(px_c, py_c, z.min(st.sol.thermal.num_z - 1));
+                let z_ir = st.sol.circuit.pdn.per_tier_peak_mv.get(z).copied().unwrap_or(0.0);
+                let lbl = if z == 0 {
+                    format!("B  {}  · {:.1}°C · {:.0}mV", tr(lang, "Base Logic", "底层逻辑"), z_t, z_ir)
+                } else {
+                    format!("D{} {} · {:.1}°C · {:.0}mV", z - 1, tr(lang, "ROM Tier", "ROM 层"), z_t, z_ir)
+                };
+                self.txt(cx, br.pos.x + 7.0, br.pos.y + if h_tiers <= 6 { 3.0 } else { 1.5 }, if sel { pal.txt_primary } else { pal.txt_secondary }, &lbl);
+            }
+        }
+    }
+
+    /// Hero 1-Up Pareto Trade-Space (64% Plot + 36% Selected Architecture vs Main Deep-Dive Card!)
+    fn draw_hero_pareto(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
+        let pal = self.pal();
+        let lang = st.layout.lang;
+        self.v_rect(r.pos.x, r.pos.y, r.size.x, r.size.y, pal.bg_outer, None);
+        let pad = 8.0;
+        let gap = 8.0;
+        let lw = ((r.size.x - pad * 2.0 - gap) * 0.64).round();
+        let rw = (r.size.x - pad * 2.0 - gap - lw).max(260.0);
+        let lr = Rect { pos: dvec2(r.pos.x + pad, r.pos.y + pad), size: dvec2(lw, r.size.y - pad * 2.0) };
+        let rr = Rect { pos: dvec2(lr.pos.x + lw + gap, r.pos.y + pad), size: dvec2(rw, r.size.y - pad * 2.0) };
+
+        self.draw_pareto_plot(cx, st, lr);
+
+        // Right Deep-Dive Card: Selected Knee vs Baseline + All 8 Signed Deltas + Cost Breakdown!
+        self.v_rbox(rr.pos.x, rr.pos.y, rr.size.x, rr.size.y, 6.0, pal.bg_card, Some(pal.border_card));
+        let x0 = rr.pos.x + 12.0;
+        let mut y = rr.pos.y + 10.0;
+        self.bold(cx, x0, y, pal.txt_primary, tr(lang, "Selected Architecture Deep-Dive", "当前架构深度剖析 (对比基线)"));
+        let status_badge = format!("{}/8 {}", st.sol.pass_count, if st.sol.all_pass { tr(lang, "PASS", "通过") } else { tr(lang, "FAIL", "未通过") });
+        self.bold(cx, rr.pos.x + rr.size.x - 76.0, y, if st.sol.all_pass { pal.txt_pass } else { pal.txt_fail }, &status_badge);
+        y += 22.0;
+
+        // Architecture summary box
+        self.v_rbox(x0, y, rr.size.x - 24.0, 56.0, 4.0, pal.bg_plot, Some(pal.border_plot));
+        self.bold(cx, x0 + 8.0, y + 6.0, pal.txt_cyan, &format!("{} ({}) · {}", st.active_branch, st.params.model.name, st.params.corner.code()));
+        self.txt(cx, x0 + 8.0, y + 23.0, pal.txt_secondary, &format!("{}×{} · {} · {} · {}", st.params.effective_rom_quadrants(), st.params.effective_stack_code(), st.params.quant.code(), st.params.beol.code(), st.params.logic_node.code()));
+        self.txt(cx, x0 + 8.0, y + 39.0, pal.txt_muted, &format!("{} @ {:.0}MHz · {} · {}", st.params.effective_mac_label(), st.params.clock_mhz, st.params.ecc.code(), if st.params.via_only_rom { tr(lang, "Via-Only 1×", "单通孔 1×") } else { tr(lang, "Multi-M", "多层金属") }));
+        y += 66.0;
+
+        // Full 8-Gate Signed Delta Table
+        self.bold(cx, x0, y, pal.txt_secondary, tr(lang, "8-Gate Spec Comparison (vs Baseline)", "8 项设计约束全量余量明细"));
+        y += 18.0;
+        let c_val = rr.pos.x + rr.size.x * 0.48;
+        let c_lim = rr.pos.x + rr.size.x * 0.72;
+        self.txt(cx, x0, y, pal.txt_dim, tr(lang, "GATE", "约束门限"));
+        self.txt(cx, c_val, y, pal.txt_dim, tr(lang, "CURRENT", "当前值"));
+        self.txt(cx, c_lim, y, pal.txt_dim, tr(lang, "SLACK", "余量"));
+        self.v_line(x0, y + 14.0, rr.pos.x + rr.size.x - 12.0, y + 14.0, 1.0, pal.border_card);
+        y += 18.0;
+
+        let rh = ((rr.size.y - 260.0) / 8.0).clamp(18.0, 30.0);
+        for (i, g) in st.sol.gates.iter().enumerate() {
+            if y + rh > rr.pos.y + rr.size.y - 120.0 {
+                break;
+            }
+            if i % 2 == 0 {
+                self.v_rect(x0 - 2.0, y - 2.0, rr.size.x - 20.0, rh - 1.0, pal.bg_row_alt, None);
+            }
+            let gname = gate_name_tr(lang, g.id, &g.name);
+            let short_g: String = gname.chars().take(22).collect();
+            self.txt(cx, x0 + 2.0, y + 2.0, pal.txt_secondary, &short_g);
+            self.txt(cx, c_val, y + 2.0, pal.txt_primary, &g.value_str);
+            self.txt(cx, c_lim, y + 2.0, if g.pass { pal.txt_pass } else { pal.txt_fail }, &g.slack_str);
+            y += rh;
+        }
+
+        // Economics Breakdown Box at bottom
+        let ey = (rr.pos.y + rr.size.y - 112.0).max(y + 8.0);
+        if ey + 100.0 <= rr.pos.y + rr.size.y {
+            let ec = &st.sol.econ;
+            let mc = &st.main_sol.econ;
+            self.v_rbox(x0, ey, rr.size.x - 24.0, 100.0, 4.0, pal.bg_plot, Some(pal.border_plot));
+            self.bold(cx, x0 + 8.0, ey + 6.0, pal.txt_cyan, tr(lang, "TCO & Manufacturing Cost Breakdown", "量产制造成本拆解 (vs 基线)"));
+            self.txt(cx, x0 + 8.0, ey + 25.0, pal.txt_primary, &format!("{}: ¥{:.0}  ({:+.0}¥ vs main)", tr(lang, "All-In BOM", "整板总成本"), ec.som_all_in_rmb, ec.som_all_in_rmb - mc.som_all_in_rmb));
+            self.txt(cx, x0 + 8.0, ey + 43.0, pal.txt_secondary, &format!("{}: ¥{:.0} · NRE/u: ¥{:.0}", tr(lang, "3D Si Chip", "3D 芯片成本"), ec.c_chip_rmb, ec.nre_amort_rmb));
+            self.txt(cx, x0 + 8.0, ey + 61.0, pal.txt_muted, &format!("Mask NRE: ${:.2}M · Stack Yld: {:.1}%", ec.mask_nre_usd / 1e6, ec.y_stack_pct));
+            let ref_mid = 0.5 * (ec.dram3d_low_rmb + ec.dram3d_high_rmb);
+            let save_pct = (1.0 - ec.som_all_in_rmb / ref_mid.max(1.0)) * 100.0;
+            let ref_tag = if save_pct >= 0.5 {
+                format!("3D-DRAM Ref: ¥{:.0}..{:.0} (-{:.0}% vs mid)", ec.dram3d_low_rmb, ec.dram3d_high_rmb, save_pct)
+            } else {
+                format!("3D-DRAM Ref: ¥{:.0}..{:.0} ({:+.0}% vs mid)", ec.dram3d_low_rmb, ec.dram3d_high_rmb, -save_pct)
+            };
+            self.txt(cx, x0 + 8.0, ey + 79.0, if save_pct >= 0.0 { pal.txt_pass } else { pal.txt_warn }, &ref_tag);
+        }
+    }
+
+    /// Hero 1-Up SPICE Bitline Transient (67% Full-PVT Plot + 33% RC & BSIM4 Sense-Amp Extraction Card!)
+    fn draw_hero_spice(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
+        let pal = self.pal();
+        let lang = st.layout.lang;
+        self.v_rect(r.pos.x, r.pos.y, r.size.x, r.size.y, pal.bg_outer, None);
+        let pad = 8.0;
+        let gap = 8.0;
+        let lw = ((r.size.x - pad * 2.0 - gap) * 0.67).round();
+        let rw = (r.size.x - pad * 2.0 - gap - lw).max(260.0);
+        let lr = Rect { pos: dvec2(r.pos.x + pad, r.pos.y + pad), size: dvec2(lw, r.size.y - pad * 2.0) };
+        let rr = Rect { pos: dvec2(lr.pos.x + lw + gap, r.pos.y + pad), size: dvec2(rw, r.size.y - pad * 2.0) };
+
+        self.draw_verify_spice(cx, st, lr);
+
+        // Right Deep-Dive Card: Bitline RC Extraction & 13T BSIM4 StrongARM Monte-Carlo!
+        let bl = &st.sol.circuit.bitline;
+        let tau_ps = bl.r_line_ohm * bl.c_line_ff * 1e-3; // Ohm * fF = fs -> *1e-3 = ps
+        let margin_mv = bl.dv_sense_strobe_mv - bl.sense_margin_limit_mv;
+        let ok = margin_mv >= 0.0;
+
+        self.v_rbox(rr.pos.x, rr.pos.y, rr.size.x, rr.size.y, 6.0, pal.bg_card, Some(pal.border_card));
+        let x0 = rr.pos.x + 12.0;
+        let mut y = rr.pos.y + 10.0;
+        self.bold(cx, x0, y, pal.txt_primary, tr(lang, "Bitline RC & BSIM4 Extraction", "位线 RC 与 BSIM4 灵敏放大器参数"));
+        y += 24.0;
+
+        // Status banner
+        self.v_rbox(x0, y, rr.size.x - 24.0, 44.0, 4.0, pal.bg_plot, Some(if ok { pal.txt_pass } else { pal.txt_fail }));
+        self.bold(cx, x0 + 8.0, y + 6.0, if ok { pal.txt_pass } else { pal.txt_fail }, &format!("ΔV_sense = {:.1} mV  ({:+.1} mV vs 80mV)", bl.dv_sense_strobe_mv, margin_mv));
+        self.txt(cx, x0 + 8.0, y + 24.0, pal.txt_muted, &format!("{} · Vdd={:.2}V · T={:.0}°C · 48nm Ref={:.1}mV", st.params.corner.code(), st.params.effective_vdd_v(), st.params.effective_t_sink_c(), bl.dv_sense_48nm_mv));
+        y += 54.0;
+
+        let rows: Vec<(&str, String)> = vec![
+            (tr(lang, "BEOL Pitch", "后道金属节距"), format!("{:.0} nm ({})", bl.pitch_nm, st.params.beol.code())),
+            (tr(lang, "Bitline R_tot", "位线总电阻 R"), format!("{:.1} Ω ({}N RC)", bl.r_line_ohm, bl.nodes)),
+            (tr(lang, "Bitline C_tot", "位线总电容 C"), format!("{:.1} fF (Cc + Cg)", bl.c_line_ff)),
+            (tr(lang, "Elmore τ_RC", "RC 时间常数 τ"), format!("{:.1} ps", tau_ps)),
+            (tr(lang, "Strobe Time", "灵敏采样时刻"), "1.20 ns".into()),
+            (tr(lang, "3σ Mismatch Floor", "3σ 失配门限"), format!("{:.1} mV (σ≈26.6mV)", bl.sense_margin_limit_mv)),
+            (tr(lang, "TT Nominal Ref", "TT 常温参考"), format!("{:.1} mV", bl.dv_sense_tt_ref_mv)),
+            (tr(lang, "48nm Tight Ref", "48nm 紧节距对比"), format!("{:.1} mV (FAIL <80mV)", bl.dv_sense_48nm_mv)),
+        ];
+        for (i, (k, v)) in rows.into_iter().enumerate() {
+            if i % 2 == 0 {
+                self.v_rect(x0 - 2.0, y - 2.0, rr.size.x - 20.0, 22.0, pal.bg_row_alt, None);
+            }
+            self.txt(cx, x0 + 4.0, y + 2.0, pal.txt_secondary, k);
+            self.txt(cx, rr.pos.x + rr.size.x * 0.48, y + 2.0, pal.txt_primary, &v);
+            y += 23.0;
+        }
+        y += 8.0;
+
+        // Native ngspice-47 13T BSIM4 StrongARM Monte-Carlo card!
+        if y + 108.0 < rr.pos.y + rr.size.y {
+            let (mc_hdr, mc_l1, mc_l2, mc_col) = if let Some(rep) = &st.last_tier1 {
+                if rep.used_external_ngspice && rep.spice_mc_runs > 0 {
+                    (
+                        tr(lang, "ngspice-47 13T BSIM4 Monte-Carlo ✓", "ngspice-47 13管 BSIM4 蒙特卡洛 ✓"),
+                        format!("{}/{} MC PASS · Latch={:.2}V ({}ms)", rep.spice_mc_pass, rep.spice_mc_runs, rep.spice_sa_latch_v, rep.spice_ms),
+                        format!("200N RC: {:.2}mV · {}", rep.spice_dv_sense_mv, rep.spice_version),
+                        pal.txt_pass,
+                    )
+                } else {
+                    (
+                        tr(lang, "Tier-1 SPICE Calibrated", "Tier-1 SPICE 已校准"),
+                        format!("dV = {:.2}mV · err {:+.2}mV", rep.spice_dv_sense_mv, rep.spice_err_mv),
+                        rep.spice_engine_label.clone(),
+                        pal.txt_cyan,
+                    )
+                }
+            } else {
+                (
+                    tr(lang, "Native ngspice-47 Ready (Tier-1)", "原生 ngspice-47 已就绪 (点运行 Tier-1)"),
+                    tr(lang, "Runs 200-node RC + 13T BSIM4 100-MC", "一键运行 200 节点 RC + 13管 BSIM4 100次 MC").into(),
+                    tr(lang, "Pelgrom Vth sigma = 26.6mV @ strobe", "Pelgrom 阈值失配 σ=26.6mV 灵敏放大验证").into(),
+                    pal.txt_warn,
+                )
+            };
+            self.v_rbox(x0, y, rr.size.x - 24.0, 74.0, 4.0, pal.bg_plot, Some(mc_col));
+            self.bold(cx, x0 + 8.0, y + 7.0, mc_col, mc_hdr);
+            self.txt(cx, x0 + 8.0, y + 27.0, pal.txt_primary, &mc_l1);
+            self.txt(cx, x0 + 8.0, y + 46.0, pal.txt_muted, &mc_l2);
+        }
+    }
+
+    /// Hero 1-Up PDN IR-Drop & CalculiX/Suhir Warpage (Full Split Charts + Bottom Telemetry Strip!)
+    fn draw_hero_pdn_warpage(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
+        let pal = self.pal();
+        let lang = st.layout.lang;
+        self.v_rect(r.pos.x, r.pos.y, r.size.x, r.size.y, pal.bg_outer, None);
+        let pad = 8.0;
+        let strip_h = 112.0;
+        let top_h = (r.size.y - pad * 2.0 - strip_h - 8.0).max(240.0);
+        let top_r = Rect { pos: dvec2(r.pos.x + pad, r.pos.y + pad), size: dvec2(r.size.x - pad * 2.0, top_h) };
+        self.draw_verify_irdrop_warpage(cx, st, top_r);
+
+        // Two rich bottom deep-dive cards directly aligned beneath PDN (left) and Warpage (right)!
+        let by = top_r.pos.y + top_r.size.y + 8.0;
+        let hw = ((r.size.x - pad * 2.0 - 8.0) * 0.5).round();
+        let pdn = &st.sol.circuit.pdn;
+        let wp = &st.sol.warpage;
+
+        // Left: KCL 3D PDN Telemetry
+        self.v_rbox(r.pos.x + pad, by, hw, strip_h, 5.0, pal.bg_card, Some(pal.border_card));
+        let lx = r.pos.x + pad + 12.0;
+        self.bold(cx, lx, by + 9.0, pal.txt_cyan, tr(lang, "3D KCL Power Delivery Network (PDN) Breakdown", "3D KCL 供电网络 (PDN) 深度剖析"));
+        self.txt(cx, lx, by + 30.0, pal.txt_primary, &format!("Peak IR: {:.1}mV (Lim ≤ {:.0}mV) · UEP Edge IR: {:.1}mV · TT Ref: {:.1}mV", pdn.peak_ir_mv, st.params.constraints.max_ir_mv, pdn.uep_ir_mv, pdn.peak_ir_tt_ref_mv));
+        self.txt(cx, lx, by + 50.0, pal.txt_secondary, &format!("TSV Grid: {} · Burst Power: {:.1}W (Leak {:.1}W) · Vdd: {:.2}V ({:.1}% droop)", st.params.tsv.code(), st.sol.timing.p_chip_burst_w, st.sol.timing.p_leak_w, st.params.effective_vdd_v(), (pdn.peak_ir_mv / (st.params.effective_vdd_v() * 1000.0)) * 100.0));
+        self.txt(cx, lx, by + 70.0, pal.txt_muted, &format!("KCL Gauss-Seidel: {} iter · Residual {:.2e} mV · {} tiers", pdn.iterations, pdn.residual_mv, pdn.num_z));
+        self.txt(cx, lx, by + 89.0, if pdn.peak_ir_mv <= st.params.constraints.max_ir_mv { pal.txt_pass } else { pal.txt_fail }, if pdn.peak_ir_mv <= st.params.constraints.max_ir_mv { tr(lang, "● PDN Signoff PASS — sufficient C4/TSV decap headroom", "● PDN 压降达标 — C4 焊球与 TSV 供电网络余量充足") } else { tr(lang, "▲ PDN Violation — raise Vdd, use Dist16 TSV, or move Base to 7nm", "▲ PDN 超限 — 建议抬高 Vdd、改 Dist16 TSV 或底层升 7nm") });
+
+        // Right: CalculiX 2.24 C3D8 FEA & Suhir CTE Warpage Telemetry
+        let rx = r.pos.x + pad + hw + 8.0;
+        self.v_rbox(rx, by, hw, strip_h, 5.0, pal.bg_card, Some(pal.border_card));
+        let rx0 = rx + 12.0;
+        self.bold(cx, rx0, by + 9.0, pal.txt_cyan, tr(lang, "CalculiX 2.24 C3D8 FEA & Suhir Warpage Breakdown", "CalculiX 2.24 3D 有限元与 Suhir 热翘曲剖析"));
+        self.txt(cx, rx0, by + 30.0, pal.txt_primary, &format!("Active {} Bow: {:.2}µm (Lim ≤ {:.1}µm) · 3H={:.1} · 4H={:.1} · 6H={:.1}µm", st.params.effective_stack_code(), wp.bow_um, wp.limit_um, wp.bow_3h_um, wp.bow_4h_um, wp.bow_6h_um));
+        self.txt(cx, rx0, by + 50.0, pal.txt_secondary, &format!("α_eff: {:.2} ppm/K (Si 2.6 vs Cu-BEOL) · Max Peel Stress: {:.1} MPa", wp.alpha_eff_ppm_k, wp.max_peel_stress_mpa));
+        let fea_line = if let Some(rep) = &st.last_tier1 {
+            if rep.used_external_calculix {
+                format!("CalculiX {}: {} C3D8 solid elems · T_peak {:.1}°C · Bow {:.2}µm ({}ms)", rep.ccx_version, rep.fea_elements, rep.fea_t_peak_c, rep.fea_bow_um, rep.fea_ms)
+            } else {
+                format!("48×48 Fine FEM calibrated · err {:+.2}°C", rep.thermal_err_c)
+            }
+        } else {
+            tr(lang, "Run Tier-1 Verify to launch 720-elem CalculiX C3D8 3D FEA", "运行 Tier-1 校验即可启动 720 单元 CalculiX 3D 实体热-翘曲有限元").into()
+        };
+        self.txt(cx, rx0, by + 70.0, pal.txt_muted, &fea_line);
+        self.txt(cx, rx0, by + 89.0, if wp.bow_um <= wp.limit_um { pal.txt_pass } else { pal.txt_fail }, &format!("Stack Hybrid-Bond Yield: {:.1}% · Die Area: {} mm²", st.sol.econ.y_stack_pct, st.params.base_area_mm2));
+    }
+
+    /// Hero 1-Up Thermal-BER & Verilator BCH-512 ECC (66% Cliff Plot + 34% UEP/BCH Breakdown Card!)
+    fn draw_hero_ber_ecc(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
+        let pal = self.pal();
+        let lang = st.layout.lang;
+        self.v_rect(r.pos.x, r.pos.y, r.size.x, r.size.y, pal.bg_outer, None);
+        let pad = 8.0;
+        let gap = 8.0;
+        let lw = ((r.size.x - pad * 2.0 - gap) * 0.66).round();
+        let rw = (r.size.x - pad * 2.0 - gap - lw).max(260.0);
+        let lr = Rect { pos: dvec2(r.pos.x + pad, r.pos.y + pad), size: dvec2(lw, r.size.y - pad * 2.0) };
+        let rr = Rect { pos: dvec2(lr.pos.x + lw + gap, r.pos.y + pad), size: dvec2(rw, r.size.y - pad * 2.0) };
+
+        self.draw_verify_ber_cliff(cx, st, lr);
+
+        // Right Deep-Dive Card: UEP Zone Gain & Synthesizable BCH-512 Hardware RTL
+        let ecc = &st.sol.ecc;
+        let ok = ecc.die_yield_pct >= st.params.constraints.min_ecc_yield_pct;
+        self.v_rbox(rr.pos.x, rr.pos.y, rr.size.x, rr.size.y, 6.0, pal.bg_card, Some(pal.border_card));
+        let x0 = rr.pos.x + 12.0;
+        let mut y = rr.pos.y + 10.0;
+        self.bold(cx, x0, y, pal.txt_primary, tr(lang, "UEP Thermal-BER & BCH-512 Hardware", "UEP 热误码与 BCH-512 硬件纠错剖析"));
+        y += 24.0;
+
+        self.v_rbox(x0, y, rr.size.x - 24.0, 44.0, 4.0, pal.bg_plot, Some(if ok { pal.txt_pass } else { pal.txt_fail }));
+        self.bold(cx, x0 + 8.0, y + 6.0, if ok { pal.txt_pass } else { pal.txt_fail }, &format!("{} Yield = {:.2}%  (SEC = {:.1}%)", ecc.scheme.code(), ecc.die_yield_pct, ecc.secded_yield_pct));
+        self.txt(cx, x0 + 8.0, y + 24.0, pal.txt_muted, &format!("Active Raw BER = {:.2e} · Overhead = {:.1}%", st.sol.circuit.active_raw_ber, ecc.overhead_pct));
+        y += 54.0;
+
+        let uep_on = st.params.uep == UepPlacement::CoolSramPerimeter;
+        let rows: Vec<(&str, String)> = vec![
+            (tr(lang, "ECC Scheme", "纠错编码方案"), format!("{} (512b CW)", ecc.scheme.code())),
+            (tr(lang, "Parity Overhead", "校验位开销"), format!("{:.1}% · Eff BW {:.1} TB/s", ecc.overhead_pct, ecc.base_ecc_eff_bw_tbs)),
+            (tr(lang, "Hot Core BER", "中央热点误码率"), format!("{:.2e}", st.sol.circuit.core_raw_ber)),
+            (tr(lang, "UEP Cool Zone BER", "外缘低温区误码率"), format!("{:.2e}", st.sol.circuit.uep_raw_ber)),
+            (tr(lang, "UEP Placement", "外缘敏感权重布局"), if uep_on { tr(lang, "ON (Outer Cool Zone)", "开启 (外缘低温区)").into() } else { tr(lang, "OFF (Uniform)", "关闭 (均匀分布)").into() }),
+            (tr(lang, "UEP BER Reduction", "UEP 热降误码倍率"), format!("{:.2}× lower BER", (st.sol.circuit.core_raw_ber / st.sol.circuit.uep_raw_ber.max(1e-18)).max(1.0))),
+            (tr(lang, "GF(2^10) BCH Poly", "硬件生成多项式"), "41'h182ebe91e9b (t=4)".into()),
+        ];
+        for (i, (k, v)) in rows.into_iter().enumerate() {
+            if i % 2 == 0 {
+                self.v_rect(x0 - 2.0, y - 2.0, rr.size.x - 20.0, 22.0, pal.bg_row_alt, None);
+            }
+            self.txt(cx, x0 + 4.0, y + 2.0, pal.txt_secondary, k);
+            self.txt(cx, rr.pos.x + rr.size.x * 0.48, y + 2.0, pal.txt_primary, &v);
+            y += 23.0;
+        }
+        y += 10.0;
+
+        if y + 76.0 < rr.pos.y + rr.size.y {
+            let (vh, vl1, vl2, vc) = if let Some(rep) = &st.last_tier1 {
+                if rep.used_external_verilator {
+                    (
+                        format!("{} Synth-BCH512 ✓", rep.verilator_version),
+                        format!("HW Self-Test 1..4b Fix + 5b Uncorr: {}", if rep.rtl_hw_selftest_pass { "PASS ✓" } else { "CHECK" }),
+                        format!("{} cycles · {}k toggles · .vcd loaded in Scope", rep.rtl_cycles_simulated, (rep.rtl_toggles / 1000).max(1)),
+                        pal.txt_pass,
+                    )
+                } else {
+                    (
+                        "10K-CW BCH Monte-Carlo".into(),
+                        format!("{}/{} uncorrectable", rep.rtl_uncorrectable_cws, rep.rtl_codewords_tested),
+                        rep.ecc_engine_label.clone(),
+                        pal.txt_cyan,
+                    )
+                }
+            } else {
+                (
+                    tr(lang, "Verilator 5.054 Synth-BCH Ready", "Verilator 5.054 硬件 BCH 已就绪").into(),
+                    tr(lang, "Synthesizable Berlekamp-Massey + Chien", "可综合 Berlekamp-Massey + 512 路钱搜索").into(),
+                    tr(lang, "Run Tier-1 to emit 11-ch VerilatedVcd", "运行 Tier-1 自动生成 11 通道真实 .vcd 波形").into(),
+                    pal.txt_warn,
+                )
+            };
+            self.v_rbox(x0, y, rr.size.x - 24.0, 74.0, 4.0, pal.bg_plot, Some(vc));
+            self.bold(cx, x0 + 8.0, y + 7.0, vc, &vh);
+            self.txt(cx, x0 + 8.0, y + 27.0, pal.txt_primary, &vl1);
+            self.txt(cx, x0 + 8.0, y + 46.0, pal.txt_muted, &vl2);
+        }
+    }
+
+    /// Hero 1-Up Tier-2 Foundry Signoff Pack — MASTER-DETAIL INLINE DECK CODE VIEWER (Showstopper!)
+    fn draw_hero_signoff_master_detail(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
+        let pal = self.pal();
+        let lang = st.layout.lang;
+        self.v_rect(r.pos.x, r.pos.y, r.size.x, r.size.y, pal.bg_outer, None);
+        let pad = 8.0;
+        let gap = 8.0;
+        let lw = ((r.size.x - pad * 2.0 - gap) * 0.37).clamp(300.0, 480.0).round();
+        let rw = (r.size.x - pad * 2.0 - gap - lw).max(320.0);
+        let lr = Rect { pos: dvec2(r.pos.x + pad, r.pos.y + pad), size: dvec2(lw, r.size.y - pad * 2.0) };
+        let rr = Rect { pos: dvec2(lr.pos.x + lw + gap, r.pos.y + pad), size: dvec2(rw, r.size.y - pad * 2.0) };
+
+        // Left 37%: Interactive 10-Artifact Manifest List
+        self.draw_verify_manifest(cx, st, lr);
+
+        // Right 63%: LIVE INLINE FOUNDRY DECK CODE PREVIEWER (Zero Modal Required!)
+        self.v_rbox(rr.pos.x, rr.pos.y, rr.size.x, rr.size.y, 6.0, pal.bg_card, Some(pal.border_card));
+        self.v_rect(rr.pos.x + 1.0, rr.pos.y + 1.0, rr.size.x - 2.0, 30.0, pal.bg_hud, None);
+        self.v_line(rr.pos.x, rr.pos.y + 31.0, rr.pos.x + rr.size.x, rr.pos.y + 31.0, 1.0, pal.border_card);
+
+        let (fname, sha, content) = if let Some((_, f, s, c)) = &st.signoff_preview {
+            (f.as_str(), s.as_str(), c.as_str())
+        } else {
+            (
+                tr(lang, "Select any Tier-2 artifact row on the left to inspect live source", "点击左侧任意一条 Tier-2 交付件，实时在线预览生成网表/脚本源码"),
+                "",
+                "",
+            )
+        };
+        let exported = st.last_tier2.is_some();
+        self.bold(cx, rr.pos.x + 12.0, rr.pos.y + 8.0, pal.txt_cyan, fname);
+        if !sha.is_empty() {
+            let sha_tag = format!("SHA256: {}  [{}]", &sha[..sha.len().min(16)], if exported { tr(lang, "EXPORTED ✓", "已签核导出 ✓") } else { tr(lang, "LIVE PREVIEW", "实时预览") });
+            let sw = text_px_w(&sha_tag, 6.6) + 12.0;
+            self.txt(cx, (rr.pos.x + rr.size.x - sw).max(rr.pos.x + 220.0), rr.pos.y + 9.0, if exported { pal.txt_pass } else { pal.txt_warn }, &sha_tag);
+        }
+
+        // Line-numbered syntax-tinted code body with mouse-wheel vertical scroll!
+        if self.last_signoff_idx != st.selected_signoff_idx {
+            self.last_signoff_idx = st.selected_signoff_idx;
+            self.signoff_scroll_line = 0;
+        }
+        let code_r = Rect {
+            pos: dvec2(rr.pos.x + 8.0, rr.pos.y + 36.0),
+            size: dvec2(rr.size.x - 16.0, (rr.size.y - 60.0).max(60.0)),
+        };
+        self.signoff_code_rect = code_r;
+        self.v_rect(code_r.pos.x, code_r.pos.y, code_r.size.x, code_r.size.y, pal.bg_plot, Some(pal.border_plot));
+        // Gutter
+        self.v_rect(code_r.pos.x + 1.0, code_r.pos.y + 1.0, 38.0, code_r.size.y - 2.0, pal.bg_hud, None);
+        self.v_line(code_r.pos.x + 39.0, code_r.pos.y, code_r.pos.x + 39.0, code_r.pos.y + code_r.size.y, 1.0, pal.border_card);
+
+        let all_lines: Vec<&str> = content.lines().collect();
+        let total_lines = all_lines.len();
+        let max_chars = ((code_r.size.x - 52.0) / 6.4).max(32.0) as usize;
+        let lh = 15.5;
+        let max_lines = ((code_r.size.y - 10.0) / lh).max(1.0) as usize;
+        self.signoff_max_scroll_line = total_lines.saturating_sub(max_lines);
+        let start_ln = self.signoff_scroll_line.min(self.signoff_max_scroll_line);
+        for (vi, raw_line) in all_lines.iter().skip(start_ln).take(max_lines).enumerate() {
+            let ly = code_r.pos.y + 6.0 + vi as f64 * lh;
+            self.txt(cx, code_r.pos.x + 6.0, ly, pal.txt_dim, &format!("{:3}", start_ln + vi + 1));
+            let trimmed = raw_line.trim_start();
+            let col = if trimmed.starts_with('#') || trimmed.starts_with('*') || trimmed.starts_with("//") || trimmed.starts_with("--") {
+                pal.txt_muted
+            } else if trimmed.starts_with('.') || trimmed.starts_with("def ") || trimmed.starts_with("module ") || trimmed.starts_with("LAYER ") {
+                pal.txt_cyan
+            } else if trimmed.contains("PASS") || trimmed.contains("OK") {
+                pal.txt_pass
+            } else if trimmed.contains("FAIL") || trimmed.contains("ERR") {
+                pal.txt_fail
+            } else {
+                pal.txt_primary
+            };
+            let line_clip: String = if raw_line.chars().count() > max_chars {
+                format!("{}…", raw_line.chars().take(max_chars.saturating_sub(1)).collect::<String>())
+            } else {
+                raw_line.to_string()
+            };
+            self.txt(cx, code_r.pos.x + 46.0, ly, col, &line_clip);
+        }
+        // Compact line-range footer
+        let end_ln = (start_ln + max_lines).min(total_lines);
+        let foot = if total_lines > 0 {
+            format!(
+                "{} {}–{} / {}  ·  {}",
+                tr(lang, "Lines", "行号"),
+                start_ln + 1,
+                end_ln,
+                total_lines,
+                tr(lang, "Scroll wheel to inspect full deck", "滚轮上下翻阅完整交付源码")
+            )
+        } else {
+            String::new()
+        };
+        self.txt(cx, code_r.pos.x + 6.0, code_r.pos.y + code_r.size.y + 4.0, pal.txt_dim, &foot);
+    }
+
+    /// 4-Up Overview Mode (`⊞`): holistic 2×2 engineering dashboard on demand!
+    fn draw_overview_4up(&mut self, cx: &mut Cx2d, st: &StudioState, r: Rect) {
+        if matches!(st.doc_tab, DocTab::SpiceBitline | DocTab::PdnWarpage | DocTab::BerEcc | DocTab::SignoffPack) {
+            self.draw_verify(cx, st, r);
+            return;
+        }
+        // Explore/Physical 2×2 Architecture Overview: Top (3D/2D Twin | Pareto), Bottom (SPICE | PDN & Bow)
+        let pal = self.pal();
+        self.v_rect(r.pos.x, r.pos.y, r.size.x, r.size.y, pal.bg_outer, None);
+        let pad = 6.0;
+        let sp = 6.0;
+        let fx = st.layout.verify_split_x.clamp(0.30, 0.70);
+        let fy = st.layout.verify_split_y.clamp(0.30, 0.70);
+        let inner = Rect { pos: dvec2(r.pos.x + pad, r.pos.y + pad), size: dvec2(r.size.x - pad * 2.0, r.size.y - pad * 2.0) };
+        let lw = ((inner.size.x - sp) * fx).round();
+        let rw = (inner.size.x - sp - lw).max(160.0);
+        let th = ((inner.size.y - sp) * fy).round();
+        let bh = (inner.size.y - sp - th).max(140.0);
+
+        let p1 = Rect { pos: inner.pos, size: dvec2(lw, th) };
+        let p2 = Rect { pos: dvec2(inner.pos.x + lw + sp, inner.pos.y), size: dvec2(rw, th) };
+        let p3 = Rect { pos: dvec2(inner.pos.x, inner.pos.y + th + sp), size: dvec2(lw, bh) };
+        let p4 = Rect { pos: dvec2(inner.pos.x + lw + sp, inner.pos.y + th + sp), size: dvec2(rw, bh) };
+
+        match st.view_mode {
+            ViewMode::Floorplan2D => self.draw_2d_floorplan(cx, st, p1, true),
+            ViewMode::Exploded25D => self.draw_iso_stack(cx, st, p1, true),
+            ViewMode::Cutaway3D => self.draw_iso_stack(cx, st, p1, false),
+        }
+        self.draw_pareto_plot(cx, st, p2);
+        self.draw_verify_spice(cx, st, p3);
+        self.draw_verify_irdrop_warpage(cx, st, p4);
+
+        let sp_v = Rect { pos: dvec2(inner.pos.x + lw, inner.pos.y), size: dvec2(sp, inner.size.y) };
+        let sp_h = Rect { pos: dvec2(inner.pos.x, inner.pos.y + th), size: dvec2(inner.size.x, sp) };
+        self.draw_internal_splitter(InternalSplitKind::VerifyX, sp_v, inner, true);
+        self.draw_internal_splitter(InternalSplitKind::VerifyY, sp_h, inner, false);
     }
 
     /// Pro-EDA Mixed-Signal Oscilloscope & RTL Logic Analyzer Tool (dockable & maximizable, powered by real `wellen v0.25`!)
@@ -3013,29 +3616,33 @@ impl Widget for EdaCanvas {
                 let p = dvec2(fe.abs.x, fe.abs.y - self.vec_y_offset);
                 for &(kind, r, _) in &self.split_rects {
                     if r.contains(p) {
-                        let vert = matches!(kind, InternalSplitKind::ExploreX | InternalSplitKind::VerifyX | InternalSplitKind::ScopeX);
+                        let vert = matches!(
+                            kind,
+                            InternalSplitKind::ExploreX
+                                | InternalSplitKind::VerifyX
+                                | InternalSplitKind::ScopeX
+                                | InternalSplitKind::Split2UpX
+                        );
                         cx.set_cursor(if vert { MouseCursor::ColResize } else { MouseCursor::RowResize });
                         return;
                     }
                 }
-                if let Some(st) = &self.state {
-                    if st.perspective == Perspective::Explore && st.maximized_pane != Some(PaneId::CadTwin) {
-                        let mut best: Option<(f64, usize)> = None;
-                        for &(pos, idx) in &self.pareto_hits {
-                            let d = ((fe.abs.x - pos.x).powi(2) + (fe.abs.y - pos.y).powi(2)).sqrt();
-                            if d < 13.0 && best.map(|(bd, _)| d < bd).unwrap_or(true) {
-                                best = Some((d, idx));
-                            }
+                if !self.pareto_hits.is_empty() {
+                    let mut best: Option<(f64, usize)> = None;
+                    for &(pos, idx) in &self.pareto_hits {
+                        let d = ((fe.abs.x - pos.x).powi(2) + (fe.abs.y - pos.y).powi(2)).sqrt();
+                        if d < 13.0 && best.map(|(bd, _)| d < bd).unwrap_or(true) {
+                            best = Some((d, idx));
                         }
-                        let new_h = best.map(|(_, idx)| idx);
-                        if new_h != self.hovered_pareto {
-                            self.hovered_pareto = new_h;
-                            self.area.redraw(cx);
-                        }
-                    } else if self.hovered_pareto.is_some() {
-                        self.hovered_pareto = None;
+                    }
+                    let new_h = best.map(|(_, idx)| idx);
+                    if new_h != self.hovered_pareto {
+                        self.hovered_pareto = new_h;
                         self.area.redraw(cx);
                     }
+                } else if self.hovered_pareto.is_some() {
+                    self.hovered_pareto = None;
+                    self.area.redraw(cx);
                 }
                 cx.set_cursor(MouseCursor::Default);
             }
@@ -3065,7 +3672,15 @@ impl Widget for EdaCanvas {
                     }
                 }
 
-                // 1. Internal Draggable Splitters
+                // 0c. Direct 3D/2.5D Hero Die-Z Mini-Selector HUD Buttons
+                for &(z, r) in &self.die_z_btn_rects {
+                    if r.contains(p) {
+                        cx.widget_action(uid, EdaCanvasAction::SelectDieZ(z));
+                        return;
+                    }
+                }
+
+                // 1. Internal Draggable Splitters (4-Up / 2-Up / Scope Signal-Table)
                 for &(kind, r, _) in &self.split_rects {
                     if r.contains(p) {
                         if fe.tap_count >= 2 {
@@ -3082,44 +3697,43 @@ impl Widget for EdaCanvas {
                     return;
                 };
 
-                // 2. Verify Perspective: SPICE A/B cursors (zoom-aware + dbl-click reset) & Clickable Tier-2 Manifest rows
-                if st.perspective == Perspective::Verify {
-                    if self.spice_plot_rect.contains(fe.abs) {
-                        if fe.tap_count >= 2 {
-                            self.spice_x_zoom = 1.0;
-                            self.spice_x_center = 1.0;
-                            self.area.redraw(cx);
-                            return;
-                        }
-                        let szoom = if self.spice_x_zoom >= 1.0 { self.spice_x_zoom } else { 1.0 };
-                        let half_span = (1.0 / szoom).clamp(0.125, 1.0);
-                        let center = (if self.spice_x_zoom >= 1.0 { self.spice_x_center } else { 1.0 }).clamp(half_span, 2.0 - half_span);
-                        let t_lo = (center - half_span).max(0.0);
-                        let t_span = ((center + half_span).min(2.0) - t_lo).max(0.05);
-                        let frac = ((fe.abs.x - self.spice_plot_rect.pos.x) / self.spice_plot_rect.size.x.max(1.0)).clamp(0.0, 1.0);
-                        let t = (t_lo + frac * t_span).clamp(0.0, 2.0);
-                        let da = (t - st.spice_cursor_a_ns).abs();
-                        let db = (t - st.spice_cursor_b_ns).abs();
-                        if da <= db {
-                            self.drag_mode = DragMode::SpiceCursorA;
-                            cx.widget_action(uid, EdaCanvasAction::SpiceCursorsChanged(t, st.spice_cursor_b_ns));
-                        } else {
-                            self.drag_mode = DragMode::SpiceCursorB;
-                            cx.widget_action(uid, EdaCanvasAction::SpiceCursorsChanged(st.spice_cursor_a_ns, t));
-                        }
+                // 2. SPICE3 A/B Cursors (works in 1-Up SPICE, 2-Up, or 4-Up!)
+                if self.spice_plot_rect.size.x > 1.0 && self.spice_plot_rect.contains(fe.abs) {
+                    if fe.tap_count >= 2 {
+                        self.spice_x_zoom = 1.0;
+                        self.spice_x_center = 1.0;
+                        self.area.redraw(cx);
                         return;
                     }
-                    for &(idx, r) in &self.manifest_row_rects {
-                        if r.contains(fe.abs) {
-                            cx.widget_action(uid, EdaCanvasAction::InspectArtifact(idx));
-                            return;
-                        }
+                    let szoom = if self.spice_x_zoom >= 1.0 { self.spice_x_zoom } else { 1.0 };
+                    let half_span = (1.0 / szoom).clamp(0.125, 1.0);
+                    let center = (if self.spice_x_zoom >= 1.0 { self.spice_x_center } else { 1.0 }).clamp(half_span, 2.0 - half_span);
+                    let t_lo = (center - half_span).max(0.0);
+                    let t_span = ((center + half_span).min(2.0) - t_lo).max(0.05);
+                    let frac = ((fe.abs.x - self.spice_plot_rect.pos.x) / self.spice_plot_rect.size.x.max(1.0)).clamp(0.0, 1.0);
+                    let t = (t_lo + frac * t_span).clamp(0.0, 2.0);
+                    let da = (t - st.spice_cursor_a_ns).abs();
+                    let db = (t - st.spice_cursor_b_ns).abs();
+                    if da <= db {
+                        self.drag_mode = DragMode::SpiceCursorA;
+                        cx.widget_action(uid, EdaCanvasAction::SpiceCursorsChanged(t, st.spice_cursor_b_ns));
+                    } else {
+                        self.drag_mode = DragMode::SpiceCursorB;
+                        cx.widget_action(uid, EdaCanvasAction::SpiceCursorsChanged(st.spice_cursor_a_ns, t));
                     }
                     return;
                 }
 
-                // 2b. Scope Instrument Canvas: Signal Selection, Group Collapse, A/B Cursors, Pan & Minimap Jump!
-                if self.scope_only {
+                // 2a. Clickable Tier-2 Signoff Manifest Rows (Master-Detail inline preview or modal!)
+                for &(idx, r) in &self.manifest_row_rects {
+                    if r.contains(fe.abs) {
+                        cx.widget_action(uid, EdaCanvasAction::InspectArtifact(idx));
+                        return;
+                    }
+                }
+
+                // 2b. Scope Instrument Canvas (Hero Document Tab, 2-Up Co-Debug, OR Bottom Dock!)
+                if self.scope_only || self.scope_wave_rect.size.x > 1.0 {
                     for &(gi, r) in &self.scope_grp_rects {
                         if r.contains(p) {
                             cx.widget_action(uid, EdaCanvasAction::ScopeToggleGroup(gi));
@@ -3175,11 +3789,13 @@ impl Widget for EdaCanvas {
                             return;
                         }
                     }
-                    return;
+                    if self.scope_only {
+                        return;
+                    }
                 }
 
-                // 3. Explore Pareto dot click
-                if st.perspective == Perspective::Explore && st.maximized_pane != Some(PaneId::CadTwin) {
+                // 3. Pareto dot click (Hero 1-Up, 2-Up, or 4-Up!)
+                if !self.pareto_hits.is_empty() {
                     let mut best: Option<(f64, usize)> = None;
                     for &(pos, idx) in &self.pareto_hits {
                         let d = ((fe.abs.x - pos.x).powi(2) + (fe.abs.y - pos.y).powi(2)).sqrt();
@@ -3195,8 +3811,8 @@ impl Widget for EdaCanvas {
                     }
                 }
 
-                // 4. Physical / Explore 2D Floorplan Tools (Probe, Pan, BoxZoom, MeasureRuler + Space/Alt/Middle temp Pan!)
-                if st.view_mode == ViewMode::Floorplan2D && self.die_2d_vp.contains(fe.abs) {
+                // 4. Physical 2D Floorplan Tools (Probe, Pan, BoxZoom, MeasureRuler + Space/Alt/Middle temp Pan!)
+                if st.view_mode == ViewMode::Floorplan2D && self.die_2d_vp.size.x > 1.0 && self.die_2d_vp.contains(fe.abs) {
                     let temp_pan = self.space_held
                         || fe.modifiers.alt
                         || fe.device.mouse_button() == Some(MouseButton::MIDDLE);
@@ -3255,8 +3871,11 @@ impl Widget for EdaCanvas {
                     }
                 }
 
-                // 5. 2.5D / 3D full 360° drag-to-orbit!
-                if matches!(st.view_mode, ViewMode::Exploded25D | ViewMode::Cutaway3D) {
+                // 5. 2.5D / 3D full 360° drag-to-orbit (strictly inside 3D pane!)
+                if matches!(st.view_mode, ViewMode::Exploded25D | ViewMode::Cutaway3D)
+                    && self.cad_3d_rect.size.x > 1.0
+                    && self.cad_3d_rect.contains(fe.abs)
+                {
                     self.drag_mode = DragMode::Orbit;
                     self.drag_start = fe.abs;
                     self.drag_yaw0 = st.orbit_yaw;
@@ -3298,11 +3917,15 @@ impl Widget for EdaCanvas {
                                 cx.widget_action(uid, EdaCanvasAction::ScopeResizeSigPane(w));
                             } else {
                                 let frac = match kind {
-                                    InternalSplitKind::ExploreX | InternalSplitKind::VerifyX => {
+                                    InternalSplitKind::ExploreX
+                                    | InternalSplitKind::VerifyX
+                                    | InternalSplitKind::Split2UpX => {
                                         ((fe.abs.x - parent.pos.x) / parent.size.x.max(1.0)).clamp(0.25, 0.75)
                                     }
-                                    InternalSplitKind::ExploreY | InternalSplitKind::VerifyY => {
-                                        ((fe.abs.y - parent.pos.y) / parent.size.y.max(1.0)).clamp(0.28, 0.78)
+                                    InternalSplitKind::ExploreY
+                                    | InternalSplitKind::VerifyY
+                                    | InternalSplitKind::Split2UpY => {
+                                        ((fe.abs.y - parent.pos.y) / parent.size.y.max(1.0)).clamp(0.25, 0.75)
                                     }
                                     InternalSplitKind::ScopeX => 0.25,
                                 };
@@ -3396,8 +4019,8 @@ impl Widget for EdaCanvas {
             Hit::FingerScroll(fs) => {
                 if let Some(st) = self.state.clone() {
                     let mult = if fs.scroll.y < 0.0 { 1.18 } else { 1.0 / 1.18 };
-                    if self.scope_only {
-                        let p = dvec2(fs.abs.x, fs.abs.y - self.vec_y_offset);
+                    let p = dvec2(fs.abs.x, fs.abs.y - self.vec_y_offset);
+                    if self.scope_only || self.scope_wave_rect.size.x > 1.0 {
                         if self.scope_sig_rect.contains(p) && self.scope_max_scroll_y > 0.5 {
                             let next_y = (st.scope_scroll_y - fs.scroll.y * 0.5).clamp(0.0, self.scope_max_scroll_y);
                             cx.widget_action(uid, EdaCanvasAction::ScopeScrollY(next_y));
@@ -3415,10 +4038,23 @@ impl Widget for EdaCanvas {
                                 let new_lo = (anchor - frac * new_span).clamp(0.0, (t_end - new_span).max(0.0));
                                 cx.widget_action(uid, EdaCanvasAction::ScopeWindowChanged(new_lo, (new_lo + new_span).min(t_end)));
                             }
+                            return;
+                        }
+                        if self.scope_only {
+                            return;
+                        }
+                    }
+                    if self.signoff_code_rect.size.x > 1.0 && self.signoff_code_rect.contains(fs.abs) {
+                        let step = if fs.scroll.y < 0.0 { 3isize } else { -3isize };
+                        let next = (self.signoff_scroll_line as isize + step)
+                            .clamp(0, self.signoff_max_scroll_line as isize) as usize;
+                        if next != self.signoff_scroll_line {
+                            self.signoff_scroll_line = next;
+                            self.area.redraw(cx);
                         }
                         return;
                     }
-                    if st.perspective == Perspective::Verify && self.spice_plot_rect.contains(fs.abs) {
+                    if self.spice_plot_rect.size.x > 1.0 && self.spice_plot_rect.contains(fs.abs) {
                         // SPICE3 waveform interactive X-axis zoom (1x..8x around cursor)!
                         let old_z = if self.spice_x_zoom >= 1.0 { self.spice_x_zoom } else { 1.0 };
                         let old_c = if self.spice_x_zoom >= 1.0 { self.spice_x_center } else { 1.0 };
@@ -3434,7 +4070,7 @@ impl Widget for EdaCanvas {
                         self.area.redraw(cx);
                         return;
                     }
-                    if st.view_mode == ViewMode::Floorplan2D && self.die_2d_vp.contains(fs.abs) {
+                    if st.view_mode == ViewMode::Floorplan2D && self.die_2d_vp.size.x > 1.0 && self.die_2d_vp.contains(fs.abs) {
                         // True cursor-centered optical zoom (0.5x..20x)!
                         let nz = (st.zoom * mult).clamp(0.5, 20.0);
                         let vp_cx = self.die_2d_vp.pos.x + self.die_2d_vp.size.x * 0.5;
@@ -3444,7 +4080,7 @@ impl Widget for EdaCanvas {
                         let new_pan_x = ((fs.abs.x - vp_cx) / (self.die_2d_fit_sz * nz) - die_nx).clamp(-1.5, 1.5);
                         let new_pan_y = ((fs.abs.y - vp_cy) / (self.die_2d_fit_sz * nz) - die_ny).clamp(-1.5, 1.5);
                         cx.widget_action(uid, EdaCanvasAction::Camera2DChanged { zoom: nz, pan_x: new_pan_x, pan_y: new_pan_y });
-                    } else {
+                    } else if self.cad_3d_rect.size.x > 1.0 && self.cad_3d_rect.contains(fs.abs) {
                         let nz = (st.zoom * mult).clamp(0.5, 4.0);
                         cx.widget_action(uid, EdaCanvasAction::ZoomChanged(nz));
                     }
@@ -3502,20 +4138,70 @@ impl Widget for EdaCanvas {
         self.hdr_rects.clear();
         self.split_rects.clear();
         self.manifest_row_rects.clear();
+        self.pareto_hits.clear();
+        self.die_z_btn_rects.clear();
+        self.scope_row_rects.clear();
+        self.scope_grp_rects.clear();
+        self.spice_plot_rect = Rect::default();
+        self.die_2d_vp = Rect::default();
+        self.die_2d_rect = Rect::default();
+        self.cad_3d_rect = Rect::default();
+        self.signoff_code_rect = Rect::default();
+        self.scope_wave_rect = Rect::default();
+        self.scope_minimap_rect = Rect::default();
+        self.scope_sig_rect = Rect::default();
         self.draw_vec.begin();
         self.draw_hud.begin();
 
         if self.scope_only {
             self.draw_scope(cx, &st, rect);
+        } else if let Some(max_p) = st.maximized_pane {
+            match max_p {
+                PaneId::CadTwin => self.draw_doc_tab(cx, &st, DocTab::PhysicalTwin, rect, true),
+                PaneId::ParetoPlot => self.draw_doc_tab(cx, &st, DocTab::ParetoDse, rect, true),
+                PaneId::DiffMatrix => self.draw_diff_matrix(cx, &st, rect),
+                PaneId::VerifySpice => self.draw_doc_tab(cx, &st, DocTab::SpiceBitline, rect, true),
+                PaneId::VerifyPdnBow => self.draw_doc_tab(cx, &st, DocTab::PdnWarpage, rect, true),
+                PaneId::VerifyBerEcc => self.draw_doc_tab(cx, &st, DocTab::BerEcc, rect, true),
+                PaneId::VerifyManifest => self.draw_doc_tab(cx, &st, DocTab::SignoffPack, rect, true),
+                _ => self.draw_doc_tab(cx, &st, st.doc_tab, rect, true),
+            }
         } else {
-            match st.perspective {
-                Perspective::Explore => self.draw_explore(cx, &st, rect),
-                Perspective::Physical => match st.view_mode {
-                    ViewMode::Floorplan2D => self.draw_2d_floorplan(cx, &st, rect, false),
-                    ViewMode::Exploded25D => self.draw_iso_stack(cx, &st, rect, true),
-                    ViewMode::Cutaway3D => self.draw_iso_stack(cx, &st, rect, false),
-                },
-                Perspective::Verify => self.draw_verify(cx, &st, rect),
+            match st.viewport_layout {
+                ViewportLayout::Focus1Up | ViewportLayout::Zen => {
+                    self.draw_doc_tab(cx, &st, st.doc_tab, rect, true);
+                }
+                ViewportLayout::Split2Up => {
+                    let sec = if st.secondary_doc_tab == st.doc_tab {
+                        DocTab::next_pair_excluding(st.doc_tab, st.secondary_doc_tab)
+                    } else {
+                        st.secondary_doc_tab
+                    };
+                    let sp = 6.0;
+                    let frac = st.layout.split_2up_ratio.clamp(0.25, 0.75);
+                    if st.layout.split_2up_vertical {
+                        let w1 = ((rect.size.x - sp) * frac).round();
+                        let w2 = (rect.size.x - sp - w1).max(160.0);
+                        let r1 = Rect { pos: rect.pos, size: dvec2(w1, rect.size.y) };
+                        let sp_r = Rect { pos: dvec2(rect.pos.x + w1, rect.pos.y), size: dvec2(sp, rect.size.y) };
+                        let r2 = Rect { pos: dvec2(rect.pos.x + w1 + sp, rect.pos.y), size: dvec2(w2, rect.size.y) };
+                        self.draw_doc_tab(cx, &st, st.doc_tab, r1, false);
+                        self.draw_doc_tab(cx, &st, sec, r2, false);
+                        self.draw_internal_splitter(InternalSplitKind::Split2UpX, sp_r, rect, true);
+                    } else {
+                        let h1 = ((rect.size.y - sp) * frac).round();
+                        let h2 = (rect.size.y - sp - h1).max(140.0);
+                        let r1 = Rect { pos: rect.pos, size: dvec2(rect.size.x, h1) };
+                        let sp_r = Rect { pos: dvec2(rect.pos.x, rect.pos.y + h1), size: dvec2(rect.size.x, sp) };
+                        let r2 = Rect { pos: dvec2(rect.pos.x, rect.pos.y + h1 + sp), size: dvec2(rect.size.x, h2) };
+                        self.draw_doc_tab(cx, &st, st.doc_tab, r1, false);
+                        self.draw_doc_tab(cx, &st, sec, r2, false);
+                        self.draw_internal_splitter(InternalSplitKind::Split2UpY, sp_r, rect, false);
+                    }
+                }
+                ViewportLayout::Overview4Up => {
+                    self.draw_overview_4up(cx, &st, rect);
+                }
             }
         }
 

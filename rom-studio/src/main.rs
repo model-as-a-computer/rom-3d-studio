@@ -20,18 +20,18 @@ mod widgets;
 use i18n::{build_diagnose_fix_prompt, gate_hover_explanation, tr};
 use makepad_widgets::*;
 use model::{
-    CadTool, ChatMessage, ChatRole, DockMode, DrawerTab, FieldOverlay, PaneId, Perspective,
-    StudioState, ViewMode,
+    CadTool, ChatMessage, ChatRole, DocTab, DockMode, DrawerTab, FieldOverlay, PaneId, Perspective,
+    StudioState, ViewMode, ViewportLayout,
 };
 use rom_studio::codex_bridge::{
     CodexRuntimeManager, CodexUiEvent, CodexWorkerCmd, HostBridgeEvent, HostRomDispatcher,
     SharedHostState,
 };
 use rom_studio::physics::{
-    detect_native_eda_engines, export_tier2_signoff_pack, load_scope_from_waveform_file,
+    export_tier2_signoff_pack, load_scope_from_waveform_file,
     run_custom_pareto_sweep, run_mixed_signal_scope_sim, run_tier1_verification, solve_tier0_full,
     CostModelSpec, DesignParams, ModelArchitectureSpec, PvtCorner, ScopeFilter, ScopeSignalKind,
-    Tier1VerifyReport, UepPlacement,
+    StackHeight, Tier1VerifyReport, UepPlacement, VolumeTier,
 };
 use rom_studio::workspace::{
     list_config_files, list_model_files, list_workspace_files, load_config_json, load_workspace,
@@ -55,6 +55,7 @@ use widgets::{
     eda_canvas::{EdaCanvasAction, EdaCanvasWidgetRefExt, InternalSplitKind},
     help_modal::{HelpModalAction, HelpModalWidgetRefExt},
     param_tree::{next_pareto_axis, ParamTreeAction, ParamTreeWidgetRefExt},
+    ribbon_bar::{RibbonAction, RibbonBarWidgetRefExt},
     splitter::{DragSplitterWidgetRefExt, ResizableSlotWidgetRefExt, SplitterAction},
     workspace_modal::{WorkspaceModalAction, WorkspaceModalWidgetRefExt},
 };
@@ -65,10 +66,79 @@ script_mod! {
     use mod.prelude.widgets.*
     use mod.widgets.*
 
+    let DocTabBtn = Button{
+        width: Fit height: 22
+        padding: Inset{left: 5 right: 5 top: 0 bottom: 0}
+        draw_bg +: {
+            active_on: instance(0.0)
+            light_on: instance(0.0)
+            pixel: fn() {
+                let sdf = Sdf2d.viewport(self.pos * self.rect_size)
+                sdf.box(0.5, 0.5, self.rect_size.x - 1.0, self.rect_size.y - 1.0, 3.5)
+                let idle_bg = mix(#x11172300, #xF1F5F900, self.light_on)
+                let hov_bg  = mix(#x192336, #xE2E8F0, self.light_on)
+                let act_bg  = mix(#x152236, #xFFFFFF, self.light_on)
+                sdf.fill_keep(mix(mix(idle_bg, hov_bg, self.hover), act_bg, self.active_on))
+                let br = mix(#x00000000, mix(#x2B3F5E, #xCBD5E1, self.light_on), self.active_on)
+                sdf.stroke(br, 1.0)
+                let bot = step(self.rect_size.y - 2.0, self.pos.y * self.rect_size.y) * self.active_on
+                let acc = mix(#x38BDF8, #x0284C7, self.light_on)
+                return mix(sdf.result, acc, bot)
+            }
+        }
+        draw_text +: {
+            active_on: instance(0.0)
+            light_on: instance(0.0)
+            text_style: mod.widgets.eda.FONT_BOLD{font_size: 9.2}
+            get_color: fn() {
+                let idle_c = mix(#x8A99B3, #x475569, self.light_on)
+                let act_c  = mix(#xF1F6FF, #x0284C7, self.light_on)
+                return mix(idle_c, act_c, self.active_on)
+            }
+        }
+    }
+
+    let RailBtn = Button{
+        width: 36 height: 42
+        padding: Inset{left: 2 right: 2 top: 2 bottom: 2}
+        draw_bg +: {
+            active_on: instance(0.0)
+            alert_on: instance(0.0)
+            light_on: instance(0.0)
+            pixel: fn() {
+                let sdf = Sdf2d.viewport(self.pos * self.rect_size)
+                sdf.box(0.5, 0.5, self.rect_size.x - 1.0, self.rect_size.y - 1.0, 5.0)
+                let idle_bg = mix(#x111723, #xF1F5F9, self.light_on)
+                let hov_bg  = mix(#x1B263B, #xE2E8F0, self.light_on)
+                let act_bg  = mix(#x0F3356, #xDBEAFE, self.light_on)
+                let alt_bg  = mix(#x4B141E, #xFEE2E2, self.light_on)
+                let base_bg = mix(mix(idle_bg, hov_bg, self.hover), act_bg, self.active_on)
+                sdf.fill_keep(mix(base_bg, alt_bg, self.alert_on))
+                let idle_br = mix(#x202A3D, #xCBD5E1, self.light_on)
+                let act_br  = mix(#x38BDF8, #x0284C7, self.light_on)
+                let alt_br  = mix(#xF87171, #xDC2626, self.light_on)
+                sdf.stroke(mix(mix(idle_br, act_br, self.active_on), alt_br, self.alert_on), 1.0)
+                return sdf.result
+            }
+        }
+        draw_text +: {
+            active_on: instance(0.0)
+            alert_on: instance(0.0)
+            light_on: instance(0.0)
+            text_style: mod.widgets.eda.FONT_BOLD{font_size: 8.6}
+            get_color: fn() {
+                let idle_c = mix(#x96A4BC, #x334155, self.light_on)
+                let act_c  = mix(#xE6F4FF, #x0369A1, self.light_on)
+                let alt_c  = mix(#xFCA5A5, #xB91C1C, self.light_on)
+                return mix(mix(idle_c, act_c, self.active_on), alt_c, self.alert_on)
+            }
+        }
+    }
+
     startup() do #(App::script_component(vm)){
         ui: Root{
             main_window := Window{
-                window.title: "ROM-3D Studio v4 · Zero-Hardcode Agentic 3D-ROM Co-Design & Multi-Physics EDA"
+                window.title: "ROM-3D Studio v5 · Canvas-First Ribbon & Focus Pro-EDA Workbench"
                 window.inner_size: vec2(1440, 880)
                 pass.clear_color: #x090C11
 
@@ -77,7 +147,7 @@ script_mod! {
                     show_bg: true
                     draw_bg +: { pixel: fn() { return #x090C11 } }
 
-                    // ══ MAIN VERTICAL WORKBENCH SHELL ══
+                    // ══ MAIN VERTICAL WORKBENCH SHELL (V5.0 Office/AEDT Ribbon + Tabbed MDI Focus!) ══
                     shell_col := View{
                         width: Fill height: Fill flow: Down spacing: 0
                         show_bg: true
@@ -86,109 +156,13 @@ script_mod! {
                             pixel: fn() { return mix(#x090C11, #xECF1F7, self.light_on) }
                         }
 
-                        // ── 38px PRO-EDA TOP BAR (Obsidian Dark / Daylight Light · Zero Legacy Menu Bar!) ──
-                        topbar := View{
-                            width: Fill height: 38 flow: Right align: Align{y: 0.5} spacing: 4
-                            padding: Inset{left: 7 right: 7 top: 0 bottom: 0}
-                            show_bg: true
-                            draw_bg +: {
-                                light_on: instance(0.0)
-                                pixel: fn() {
-                                    let b = step(self.rect_size.y - 1.0, self.pos.y * self.rect_size.y)
-                                    return mix(mix(#x0E121A, #xFFFFFF, self.light_on), mix(#x1F2636, #xCBD5E1, self.light_on), b)
-                                }
-                            }
+                        // ── 26px FLUENT MENU + 64px COLLAPSIBLE 5-TAB CONTEXTUAL RIBBON ──
+                        ribbon_bar := mod.widgets.RibbonBar{}
 
-                            // Left: Brand + Workspace / Model / Profile / Config Pills + Save / Undo / Redo
-                            View{
-                                width: Fit height: Fill flow: Right align: Align{y: 0.5} spacing: 3
-                                View{
-                                    width: 20 height: 20 align: Align{x: 0.5 y: 0.5} show_bg: true
-                                    draw_bg +: {
-                                        pixel: fn() {
-                                            let sdf = Sdf2d.viewport(self.pos * self.rect_size)
-                                            sdf.box(0.0, 0.0, self.rect_size.x, self.rect_size.y, 4.0)
-                                            sdf.fill(#x0A78E6)
-                                            return sdf.result
-                                        }
-                                    }
-                                    Label{
-                                        width: Fit text: "R3"
-                                        draw_text +: { text_style: mod.widgets.eda.FONT_BOLD{font_size: 9.6} get_color: fn() { return #xFFFFFF } }
-                                    }
-                                }
-                                btn_project := mod.widgets.eda.EdaBtn{
-                                    height: 24 padding: Inset{left: 5 right: 5 top: 0 bottom: 0}
-                                    text: "qwen4_skydive_v3 ▾"
-                                }
-                                btn_model := mod.widgets.eda.EdaBtn{
-                                    height: 24 padding: Inset{left: 5 right: 5 top: 0 bottom: 0}
-                                    text: "Qwen4-35B-A3B ▾"
-                                }
-                                btn_profile := mod.widgets.eda.EdaBtn{
-                                    height: 24 padding: Inset{left: 5 right: 5 top: 0 bottom: 0}
-                                    text: "● cand-01 ▾"
-                                }
-                                btn_config := mod.widgets.eda.EdaBtn{
-                                    height: 24 padding: Inset{left: 5 right: 5 top: 0 bottom: 0}
-                                    text: "Config"
-                                }
-                                btn_save := mod.widgets.eda.EdaBtn{
-                                    width: 48 height: 24 padding: Inset{left: 4 right: 4 top: 0 bottom: 0}
-                                    text: "Save"
-                                }
-                                btn_undo := mod.widgets.eda.EdaBtn{
-                                    height: 24 padding: Inset{left: 4 right: 4 top: 0 bottom: 0}
-                                    text: "↶"
-                                }
-                                btn_redo := mod.widgets.eda.EdaBtn{
-                                    height: 24 padding: Inset{left: 4 right: 4 top: 0 bottom: 0}
-                                    text: "↷"
-                                }
-                            }
-
-                            View{width: Fill height: 1}
-
-                            // Center: 3-Perspective Segmented Switcher
-                            persp_bar := View{
-                                width: Fit height: 28 flow: Right align: Align{y: 0.5} spacing: 2
-                                padding: Inset{left: 2 right: 2 top: 2 bottom: 2}
-                                show_bg: true
-                                draw_bg +: {
-                                    light_on: instance(0.0)
-                                    pixel: fn() {
-                                        let sdf = Sdf2d.viewport(self.pos * self.rect_size)
-                                        sdf.box(0.5, 0.5, self.rect_size.x - 1.0, self.rect_size.y - 1.0, 5.0)
-                                        sdf.fill_keep(mix(#x0A0D13, #xE2E8F0, self.light_on))
-                                        sdf.stroke(mix(#x1F2636, #xCBD5E1, self.light_on), 1.0)
-                                        return sdf.result
-                                    }
-                                }
-                                tab_explore := mod.widgets.eda.PerspTabBtn{ padding: Inset{left: 7 right: 7} text: "Explore 1" }
-                                tab_physical := mod.widgets.eda.PerspTabBtn{ padding: Inset{left: 7 right: 7} text: "Physical 2" }
-                                tab_verify := mod.widgets.eda.PerspTabBtn{ padding: Inset{left: 7 right: 7} text: "Verify 3" }
-                            }
-
-                            View{width: Fill height: 1}
-
-                            // Right: Global Workbench Tools & Instruments (Cmd+K, Tier, Scope, Codex, i18n, Theme, Setup)
-                            View{
-                                width: Fit height: Fill flow: Right align: Align{y: 0.5} spacing: 3
-                                btn_cmdk := mod.widgets.eda.CmdKPillBtn{ padding: Inset{left: 6 right: 6} text: "Cmd… ⌘K" }
-                                btn_tier_pill := mod.widgets.eda.EdaBtn{ width: 102 padding: Inset{left: 4 right: 4} text: "T0 1.8ms" }
-                                btn_scope := mod.widgets.eda.CodexPillBtn{ padding: Inset{left: 6 right: 6} text: "〜 Scope ⌘4" }
-                                btn_codex := mod.widgets.eda.CodexPillBtn{ padding: Inset{left: 6 right: 6} text: "● Codex ⌘J" }
-                                btn_lang := mod.widgets.eda.EdaBtn{ width: 28 height: 24 padding: Inset{left: 3 right: 3 top: 0 bottom: 0} text: "中" }
-                                btn_theme := mod.widgets.eda.EdaBtn{ width: 26 height: 24 padding: Inset{left: 3 right: 3 top: 0 bottom: 0} text: "☀" }
-                                btn_help := mod.widgets.eda.EdaBtn{ width: 26 height: 24 padding: Inset{left: 3 right: 3 top: 0 bottom: 0} text: "?" }
-                                btn_setup := mod.widgets.eda.EdaBtn{ width: 26 height: 24 padding: Inset{left: 3 right: 3 top: 0 bottom: 0} text: "⚙" }
-                            }
-                        }
-
-                        // ── 28px ATOMIC *.req.splash PROOF STRIP (All 8 Chips Wired for Cross-Probing!) ──
+                        // ── 24px ATOMIC *.req.splash 8-GATE MICRO PROOF STRIP (All 8 Chips Cross-Probed!) ──
                         proofbar := View{
-                            width: Fill height: 28 flow: Right align: Align{y: 0.5} spacing: 5
-                            padding: Inset{left: 10 right: 10 top: 0 bottom: 0}
+                            width: Fill height: 24 flow: Right align: Align{y: 0.5} spacing: 4
+                            padding: Inset{left: 8 right: 8 top: 0 bottom: 0}
                             show_bg: true
                             draw_bg +: {
                                 light_on: instance(0.0)
@@ -197,20 +171,20 @@ script_mod! {
                                     return mix(mix(#x0B0E15, #xF8FAFC, self.light_on), mix(#x1C2332, #xCBD5E1, self.light_on), b)
                                 }
                             }
-                            g_cap := mod.widgets.eda.GateChip{ text: "CAP 22.5GB" }
-                            g_5fps := mod.widgets.eda.GateChip{ text: "5FPS 540t/s" }
-                            g_ttft := mod.widgets.eda.GateChip{ text: "TTFT 375ms" }
-                            g_ecc := mod.widgets.eda.GateChip{ text: "ECC 100.00%" }
-                            g_dt := mod.widgets.eda.GateChip{ text: "ΔT +4.4°C" }
-                            g_ir := mod.widgets.eda.GateChip{ text: "IR 21.1mV" }
-                            g_bow := mod.widgets.eda.GateChip{ text: "BOW 4.8µm" }
-                            g_bom := mod.widgets.eda.GateChip{ text: "BOM ¥5,859" }
+                            g_cap := mod.widgets.eda.GateChip{ height: 18 text: "CAP 22.5GB" }
+                            g_5fps := mod.widgets.eda.GateChip{ height: 18 text: "5FPS 540t/s" }
+                            g_ttft := mod.widgets.eda.GateChip{ height: 18 text: "TTFT 375ms" }
+                            g_ecc := mod.widgets.eda.GateChip{ height: 18 text: "ECC 100.00%" }
+                            g_dt := mod.widgets.eda.GateChip{ height: 18 text: "ΔT +4.4°C" }
+                            g_ir := mod.widgets.eda.GateChip{ height: 18 text: "IR 21.1mV" }
+                            g_bow := mod.widgets.eda.GateChip{ height: 18 text: "BOW 4.8µm" }
+                            g_bom := mod.widgets.eda.GateChip{ height: 18 text: "BOM ¥5,859" }
                             View{width: Fill height: 1}
                             proof_corner_lbl := Label{
-                                width: Fit max_lines: 1 text: "TT 55°C · Design Spec"
+                                width: Fit max_lines: 1 text: "TT 55°C · 0.75V · 14nm"
                                 draw_text +: {
                                     light_on: instance(0.0)
-                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.4}
+                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.0}
                                     get_color: fn() { return mix(#x6F7D94, #x475569, self.light_on) }
                                 }
                             }
@@ -219,7 +193,7 @@ script_mod! {
                                 draw_text +: {
                                     pass_ok: instance(1.0)
                                     light_on: instance(0.0)
-                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.6}
+                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.3}
                                     get_color: fn() {
                                         let bad_c = mix(#xFF7B7B, #xB91C1C, self.light_on)
                                         let ok_c = mix(#x5BE393, #x15803D, self.light_on)
@@ -229,204 +203,190 @@ script_mod! {
                             }
                         }
 
-                        // ── MAIN WORKBENCH BODY (Draggable Splitters + Per-Pane Maximize!) ──
+                        // ── MAIN WORKBENCH BODY (44px Edge Rails + Collapsible Drawers + Hero MDI Canvas!) ──
                         work_col := View{
                             width: Fill height: Fill flow: Down spacing: 0
 
                             work_row := View{
                                 width: Fill height: Fill flow: Right spacing: 0
 
-                                // Left Collapsible & Resizable Parameter Hierarchy Tree
+                                // Left 44px Collapsible Edge Tool Rail (Zero Cramped Always-Open Sidebars!)
+                                left_rail := View{
+                                    width: 44 height: Fill flow: Down align: Align{x: 0.5} spacing: 6
+                                    padding: Inset{left: 4 right: 4 top: 8 bottom: 8}
+                                    show_bg: true
+                                    draw_bg +: {
+                                        light_on: instance(0.0)
+                                        pixel: fn() {
+                                            let r = step(self.rect_size.x - 1.0, self.pos.x * self.rect_size.x)
+                                            return mix(mix(#x0B0F17, #xF1F5F9, self.light_on), mix(#x1C2434, #xCBD5E1, self.light_on), r)
+                                        }
+                                    }
+                                    r_l_tree := RailBtn{ text: "☰\nTree" }
+                                    r_l_gates := RailBtn{ text: "8G\nSpec" }
+                                    r_l_diff := RailBtn{ text: "Δ\nDiff" }
+                                    View{ width: 1 height: Fill }
+                                    r_l_cfg := RailBtn{ text: "⚙\nCfg" }
+                                }
+
+                                // Left Collapsible & Resizable Parameter Hierarchy Tree (Defaults CLOSED for >=76% Canvas!)
                                 inspector_slot := mod.widgets.ResizableSlot{
+                                    visible: false
                                     width: 268 height: Fill
                                     param_tree := mod.widgets.ParamTree{}
                                 }
 
                                 // Draggable Vertical Splitter: Inspector | Center
-                                split_insp := mod.widgets.DragSplitterV{}
+                                split_insp := mod.widgets.DragSplitterV{ visible: false }
 
-                                // Center Workbench Column (Responsive Toolbar + Canvas + Splitter + Drawer)
+                                // Center Workbench Column (28px Document Tab Bar + Optional Scope Bar + Hero Canvas + On-Demand Dock)
                                 center_col := View{
                                     width: Fill height: Fill flow: Down spacing: 0
 
-                                    // Context CAD & Solver Toolbar (32px, compact so ZERO clipping even on 6H/8H at 1280×800!)
-                                    ctx_bar := View{
-                                        width: Fill height: 32 flow: Right align: Align{y: 0.5} spacing: 3
+                                    // 28px Document Viewport Tab Bar + 1-Up / 2-Up / 4-Up / Zen Switcher
+                                    doc_tab_bar := View{
+                                        width: Fill height: 28 flow: Right align: Align{y: 0.5} spacing: 2
                                         padding: Inset{left: 6 right: 6 top: 0 bottom: 0}
                                         show_bg: true
                                         draw_bg +: {
                                             light_on: instance(0.0)
                                             pixel: fn() {
                                                 let b = step(self.rect_size.y - 1.0, self.pos.y * self.rect_size.y)
-                                                return mix(mix(#x0E131C, #xF1F5F9, self.light_on), mix(#x1D2434, #xCBD5E1, self.light_on), b)
+                                                return mix(mix(#x0E131D, #xF1F5F9, self.light_on), mix(#x1E2738, #xCBD5E1, self.light_on), b)
                                             }
                                         }
-                                        btn_show_insp := mod.widgets.eda.MiniSegBtn{ visible: false text: "Tree ⌘I" }
-                                        btn_restore_max := mod.widgets.eda.PrimaryBtn{ visible: false height: 21 padding: Inset{left: 7 right: 7} text: "⤡ Restore Esc" }
-                                        view_title := Label{
-                                            width: Fit max_lines: 1 text: "Explore · 3D Twin"
-                                            draw_text +: {
-                                                light_on: instance(0.0)
-                                                text_style: mod.widgets.eda.FONT_BOLD{font_size: 10.0}
-                                                get_color: fn() { return mix(#xD4DFEE, #x0F172A, self.light_on) }
-                                            }
-                                        }
-                                        View{width: Fill height: 1}
-
-                                        // 2D / 2.5D / 3D Switcher
-                                        grp_view_mode := View{
-                                            width: Fit height: Fit flow: Right spacing: 1
-                                            vm_2d := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "2D" }
-                                            vm_25d := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "2.5D" }
-                                            vm_3d := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "3D" }
-                                        }
-
-                                        // Interactive 2D CAD Tools (Probe | Pan | Box | Ruler | Fit)
-                                        grp_2d_tools := View{
-                                            visible: false
-                                            width: Fit height: Fit flow: Right spacing: 1
-                                            t_probe := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Prb" }
-                                            t_pan := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Pan" }
-                                            t_box := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Box" }
-                                            t_ruler := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Rul" }
-                                            t_fit := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Fit" }
-                                        }
-
-                                        // Dynamic Die Z-Tier Selector (Base | D0..D5; D4/D5 auto-visible on 6H+!)
-                                        grp_die_z := View{
-                                            visible: false
-                                            width: Fit height: Fit flow: Right spacing: 1
-                                            dz_base := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 3 right: 3} text: "B" }
-                                            dz_0 := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 3 right: 3} text: "D0" }
-                                            dz_1 := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 3 right: 3} text: "D1" }
-                                            dz_2 := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 3 right: 3} text: "D2" }
-                                            dz_3 := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 3 right: 3} text: "D3" }
-                                            dz_4 := mod.widgets.eda.MiniSegBtn{ visible: false padding: Inset{left: 3 right: 3} text: "D4" }
-                                            dz_5 := mod.widgets.eda.MiniSegBtn{ visible: false padding: Inset{left: 3 right: 3} text: "D5" }
-                                        }
-
-                                        // Interactive Z-Spread Controls (2.5D Exploded Mode)
-                                        grp_zspread := View{
+                                        dt_twin := DocTabBtn{ text: "3D Twin" }
+                                        dt_pareto := DocTabBtn{ text: "Pareto" }
+                                        dt_spice := DocTabBtn{ text: "SPICE" }
+                                        dt_pdn := DocTabBtn{ text: "PDN/Bow" }
+                                        dt_ber := DocTabBtn{ text: "BER/ECC" }
+                                        dt_scope := DocTabBtn{ text: "Scope" }
+                                        dt_signoff := DocTabBtn{ text: "Signoff" }
+                                        btn_restore_max := mod.widgets.eda.PrimaryBtn{ visible: false height: 20 padding: Inset{left: 6 right: 6} text: "⤡ Restore" }
+                                        View{ width: Fill height: 1 }
+                                        grp_2up_ctrls := View{
                                             visible: false
                                             width: Fit height: Fit flow: Right align: Align{y: 0.5} spacing: 2
-                                            zs_dec := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Z-" }
-                                            zs_lbl := Label{
-                                                width: Fit max_lines: 1 text: "3.2×"
-                                                draw_text +: {
-                                                    light_on: instance(0.0)
-                                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.2}
-                                                    get_color: fn() { return mix(#x7DD3FC, #x0369A1, self.light_on) }
+                                            btn_pair_tab := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "+ Pareto ▾" }
+                                            btn_split_dir := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "◫ L/R" }
+                                        }
+                                        vl_focus := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "▣ 1-Up" }
+                                        vl_2up := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "◫ 2-Up" }
+                                        vl_4up := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "⊞ 4-Up" }
+                                        vl_zen := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "⤢ Zen" }
+                                    }
+
+                                    // Contextual 26px Mixed-Signal Scope Bar (visible ONLY when Scope is active in Hero, 2-Up, or Bottom Dock!)
+                                    scope_bar := View{
+                                        visible: false
+                                        width: Fill height: 26 flow: Right align: Align{y: 0.5} spacing: 3
+                                        padding: Inset{left: 8 right: 8 top: 0 bottom: 0}
+                                        show_bg: true
+                                        draw_bg +: {
+                                            light_on: instance(0.0)
+                                            pixel: fn() {
+                                                let b = step(self.rect_size.y - 1.0, self.pos.y * self.rect_size.y)
+                                                return mix(mix(#x0B1019, #xF1F5F9, self.light_on), mix(#x1B2538, #xCBD5E1, self.light_on), b)
+                                            }
+                                        }
+                                        btn_scope_run := mod.widgets.eda.PrimaryBtn{ height: 20 padding: Inset{left: 7 right: 7} text: "▶ Run Sim" }
+                                        btn_scope_open := mod.widgets.eda.EdaBtn{ height: 20 padding: Inset{left: 6 right: 6 top: 0 bottom: 0} text: "Open .vcd" }
+                                        sc_f_all := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "All" }
+                                        sc_f_dig := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Dig" }
+                                        sc_f_ana := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Ana" }
+                                        sc_f_err := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "ECC" }
+                                        sc_radix := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 6 right: 6} text: "HEX" }
+                                        sc_prev_edge := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "◄ Edge" }
+                                        sc_next_edge := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Edge ►" }
+                                        sc_zm_out := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "−" }
+                                        sc_zm_in := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "+" }
+                                        sc_fit := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Fit" }
+                                        scope_meas_pill := View{
+                                            width: Fill height: 19 align: Align{x: 1.0 y: 0.5}
+                                            padding: Inset{left: 7 right: 12 top: 0 bottom: 0}
+                                            show_bg: true
+                                            draw_bg +: {
+                                                light_on: instance(0.0)
+                                                pixel: fn() {
+                                                    let sdf = Sdf2d.viewport(self.pos * self.rect_size)
+                                                    sdf.box(0.5, 0.5, self.rect_size.x - 1.0, self.rect_size.y - 1.0, 3.0)
+                                                    sdf.fill_keep(mix(#x0A1424, #xE0F2FE, self.light_on))
+                                                    sdf.stroke(mix(#x2B4B74, #x7DD3FC, self.light_on), 1.0)
+                                                    return sdf.result
                                                 }
                                             }
-                                            zs_inc := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Z+" }
-                                        }
-
-                                        // Concise Physics Overlay Strip (ZERO right-edge clipping!)
-                                        grp_overlay := View{
-                                            width: Fit height: Fit flow: Right spacing: 1
-                                            ov_therm := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Therm" }
-                                            ov_ir := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "IR" }
-                                            ov_ber := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "BER" }
-                                            ov_bow := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 4 right: 4} text: "Bow" }
-                                        }
-
-                                        // Zoom Step Controls
-                                        grp_zoom := View{
-                                            width: Fit height: Fit flow: Right spacing: 1
-                                            zm_out := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "−" }
-                                            zm_in := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "+" }
-                                        }
-
-                                        // Verify Perspective Direct Solver Controls
-                                        grp_verify_btns := View{
-                                            visible: false
-                                            width: Fit height: Fit flow: Right spacing: 6
-                                            btn_run_tier1 := mod.widgets.eda.EdaBtn{ text: "▶ Run Tier-1 Verify (48×48 FEM + SPICE3)" }
-                                            btn_export_tier2 := mod.widgets.eda.PrimaryBtn{ height: 23 text: "Export Tier-2 Foundry Pack" }
+                                            scope_bar_info := Label{
+                                                width: Fit max_lines: 1 text_overflow: Ellipsis
+                                                text: "Δt=+15.1ns · wellen v0.25"
+                                                draw_text +: {
+                                                    light_on: instance(0.0)
+                                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 8.8}
+                                                    get_color: fn() { return mix(#xD4ECFF, #x0369A1, self.light_on) }
+                                                }
+                                            }
                                         }
                                     }
 
-                                    // GPU Physics & CAD Canvas (wrapped so BottomDrawer / Scope maximize hides cleanly!)
+                                    // GPU Physics & CAD Hero Viewport (+ Floating Exit-Zen Pill in Zen Mode!)
                                     canvas_wrap := View{
-                                        width: Fill height: Fill
+                                        width: Fill height: Fill flow: Overlay
                                         eda_canvas := mod.widgets.EdaCanvas{}
+                                        zen_exit_wrap := View{
+                                            visible: false
+                                            width: Fill height: Fit
+                                            align: Align{x: 1.0 y: 0.0}
+                                            padding: Inset{top: 8 right: 10 left: 0 bottom: 0}
+                                            btn_exit_zen := mod.widgets.eda.PrimaryBtn{
+                                                height: 24 padding: Inset{left: 10 right: 10}
+                                                text: "⤡ Exit Zen (Esc)"
+                                            }
+                                        }
                                     }
 
                                     // Draggable Horizontal Splitter: Canvas / Bottom Instrument Dock
-                                    split_drawer := mod.widgets.DragSplitterH{}
+                                    split_drawer := mod.widgets.DragSplitterH{ visible: false }
 
-                                    // Persistent Collapsible, Resizable & Maximizable Bottom Instrument Dock
+                                    // On-Demand Collapsible, Resizable & Maximizable Bottom Instrument Dock (0px when closed!)
                                     bottom_drawer_slot := mod.widgets.ResizableSlot{
-                                        width: Fill height: Fit
+                                        visible: false
+                                        width: Fill height: 222
                                         flow: Down spacing: 0
                                         bottom_drawer := mod.widgets.BottomDrawer{}
 
-                                        // Dockable Mixed-Signal Scope Instrument (live co-debug underneath Explore/Physical/Verify, or [⤢] full-canvas!)
+                                        // Dockable Mixed-Signal Scope Instrument
                                         scope_dock_wrap := View{
                                             visible: false
                                             width: Fill height: Fill flow: Down spacing: 0
-
-                                            scope_bar := View{
-                                                width: Fill height: 28 flow: Right align: Align{y: 0.5} spacing: 3
-                                                padding: Inset{left: 8 right: 8 top: 0 bottom: 0}
-                                                show_bg: true
-                                                draw_bg +: {
-                                                    light_on: instance(0.0)
-                                                    pixel: fn() {
-                                                        let b = step(self.rect_size.y - 1.0, self.pos.y * self.rect_size.y)
-                                                        return mix(mix(#x0B1019, #xF1F5F9, self.light_on), mix(#x1B2538, #xCBD5E1, self.light_on), b)
-                                                    }
-                                                }
-                                                btn_scope_run := mod.widgets.eda.PrimaryBtn{ height: 21 padding: Inset{left: 7 right: 7} text: "▶ Run Sim" }
-                                                btn_scope_open := mod.widgets.eda.EdaBtn{ height: 21 padding: Inset{left: 6 right: 6 top: 0 bottom: 0} text: "Open .vcd" }
-                                                sc_f_all := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "All" }
-                                                sc_f_dig := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Dig" }
-                                                sc_f_ana := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Ana" }
-                                                sc_f_err := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "ECC" }
-                                                sc_radix := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 6 right: 6} text: "HEX" }
-                                                sc_prev_edge := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "◄ Edge" }
-                                                sc_next_edge := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Edge ►" }
-                                                sc_zm_out := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "−" }
-                                                sc_zm_in := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "+" }
-                                                sc_fit := mod.widgets.eda.MiniSegBtn{ padding: Inset{left: 5 right: 5} text: "Fit" }
-                                                scope_meas_pill := View{
-                                                    width: Fill height: 20 align: Align{x: 1.0 y: 0.5}
-                                                    padding: Inset{left: 7 right: 15 top: 0 bottom: 0}
-                                                    show_bg: true
-                                                    draw_bg +: {
-                                                        light_on: instance(0.0)
-                                                        pixel: fn() {
-                                                            let sdf = Sdf2d.viewport(self.pos * self.rect_size)
-                                                            sdf.box(0.5, 0.5, self.rect_size.x - 1.0, self.rect_size.y - 1.0, 3.0)
-                                                            sdf.fill_keep(mix(#x0A1424, #xE0F2FE, self.light_on))
-                                                            sdf.stroke(mix(#x2B4B74, #x7DD3FC, self.light_on), 1.0)
-                                                            return sdf.result
-                                                        }
-                                                    }
-                                                    scope_bar_info := Label{
-                                                        width: Fit max_lines: 1 text_overflow: Ellipsis
-                                                        text: "Δt=+15.1ns · wellen v0.25"
-                                                        draw_text +: {
-                                                            light_on: instance(0.0)
-                                                            text_style: mod.widgets.eda.FONT_MONO{font_size: 9.0}
-                                                            get_color: fn() { return mix(#xD4ECFF, #x0369A1, self.light_on) }
-                                                        }
-                                                    }
-                                                }
-                                            }
-
                                             scope_canvas := mod.widgets.EdaCanvas{ scope_only: true }
                                         }
                                     }
                                 }
 
                                 // Draggable Vertical Splitter: Center | Right Codex
-                                split_codex_r := mod.widgets.DragSplitterV{}
+                                split_codex_r := mod.widgets.DragSplitterV{ visible: false }
 
-                                // Right Push-Docked Resizable & Maximizable Codex Pane
+                                // Right Push-Docked Resizable & Maximizable Codex Pane (Defaults CLOSED!)
                                 right_agent_slot := mod.widgets.ResizableSlot{
+                                    visible: false
                                     width: 368 height: Fill
                                     agent_right := mod.widgets.AgentPane{}
+                                }
+
+                                // Right 44px Collapsible Edge Tool Rail (AI Copilot + Live Gate Failure Alert + 2D+Scope!)
+                                right_rail := View{
+                                    width: 44 height: Fill flow: Down align: Align{x: 0.5} spacing: 6
+                                    padding: Inset{left: 4 right: 4 top: 8 bottom: 8}
+                                    show_bg: true
+                                    draw_bg +: {
+                                        light_on: instance(0.0)
+                                        pixel: fn() {
+                                            let l = 1.0 - step(1.0, self.pos.x * self.rect_size.x)
+                                            return mix(mix(#x0B0F17, #xF1F5F9, self.light_on), mix(#x1C2434, #xCBD5E1, self.light_on), l)
+                                        }
+                                    }
+                                    r_r_ai := RailBtn{ text: "✦\nAI" }
+                                    r_r_diag := RailBtn{ text: "✓\n8/8" }
+                                    r_r_wave := RailBtn{ text: "〜\n2D+W" }
                                 }
                             }
 
@@ -441,10 +401,10 @@ script_mod! {
                             }
                         }
 
-                        // ── 24px STATUS BAR ──
+                        // ── 24px STATUS BAR (+ 1-Click Bottom Instrument Dock Launchers) ──
                         statusbar := View{
-                            width: Fill height: 24 flow: Right align: Align{y: 0.5} spacing: 10
-                            padding: Inset{left: 12 right: 12 top: 0 bottom: 0}
+                            width: Fill height: 24 flow: Right align: Align{y: 0.5} spacing: 6
+                            padding: Inset{left: 10 right: 10 top: 0 bottom: 0}
                             show_bg: true
                             draw_bg +: {
                                 light_on: instance(0.0)
@@ -458,16 +418,19 @@ script_mod! {
                                 text: "● Tier-0 Coupled Ready"
                                 draw_text +: {
                                     light_on: instance(0.0)
-                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.4}
+                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.2}
                                     get_color: fn() { return mix(#x7B8A9F, #x334155, self.light_on) }
                                 }
                             }
+                            sb_tc := mod.widgets.eda.MiniSegBtn{ height: 17 padding: Inset{left: 5 right: 5} text: "⏱ 40L" }
+                            sb_gates := mod.widgets.eda.MiniSegBtn{ height: 17 padding: Inset{left: 5 right: 5} text: "8-Gates" }
+                            sb_solv := mod.widgets.eda.MiniSegBtn{ height: 17 padding: Inset{left: 5 right: 5} text: "Solvers" }
                             status_right := Label{
                                 width: Fit max_lines: 1
-                                text: "Codex Local: probing app-server · MCP 18 tools"
+                                text: "Codex Local: probing · MCP 18"
                                 draw_text +: {
                                     light_on: instance(0.0)
-                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.4}
+                                    text_style: mod.widgets.eda.FONT_MONO{font_size: 9.2}
                                     get_color: fn() { return mix(#x68768C, #x475569, self.light_on) }
                                 }
                             }
@@ -780,6 +743,12 @@ impl App {
                 Self::sync_scope_cross_probe(st, false);
             }
         }
+        st.signoff_preview = None;
+        if st.doc_tab == DocTab::SignoffPack
+            || (st.viewport_layout == ViewportLayout::Split2Up && st.secondary_doc_tab == DocTab::SignoffPack)
+        {
+            Self::refresh_signoff_preview(st, true);
+        }
         if let Some(hs) = &self.host_state {
             let mut h = hs.lock().unwrap_or_else(|e| e.into_inner());
             h.active_branch = st.active_branch.clone();
@@ -797,8 +766,232 @@ impl App {
         self.sync_ui(cx);
     }
 
-    /// Global Workbench Tool toggle (`〜 Scope ⌘4`): docks the Mixed-Signal Oscilloscope cleanly
-    /// underneath Explore / Physical / Verify (preserving the active design workflow step!), or toggles closed.
+    /// Ensure `scope_session` is populated (preserving real Verilator VCD if corner matches!).
+    fn ensure_scope_loaded(st: &mut StudioState) {
+        let keep_verilator = st
+            .scope_session
+            .as_ref()
+            .map(|s| {
+                s.engine_label.contains("Verilator")
+                    && s.corner_code == st.params.corner.code()
+                    && std::path::Path::new(&s.vcd_path).exists()
+            })
+            .unwrap_or(false);
+        if keep_verilator || st.scope_session.is_some() {
+            Self::sync_scope_cross_probe(st, false);
+            return;
+        }
+        let scope_dir = st
+            .projects_dir
+            .parent()
+            .unwrap_or(std::path::Path::new("."))
+            .join("signoff_out/scope_runs");
+        if let Ok(sess) = run_mixed_signal_scope_sim(&st.sol, &st.active_branch, &scope_dir) {
+            let tend = sess.t_end_ns.max(1.0);
+            st.scope_t_lo_ns = 0.0;
+            st.scope_t_hi_ns = (tend * 0.55).max(10.0).min(tend);
+            st.scope_cursor_a_ns = (tend * 0.16).min(tend);
+            st.scope_cursor_b_ns = (tend * 0.36).min(tend);
+            st.scope_scroll_y = 0.0;
+            st.scope_session = Some(sess);
+            Self::sync_scope_cross_probe(st, false);
+        }
+    }
+
+    /// Populate inline Master-Detail Tier-2 deck code preview (zero modal required on Signoff Pack tab!).
+    fn refresh_signoff_preview(st: &mut StudioState, force: bool) {
+        let idx = st.selected_signoff_idx.min(9);
+        if !force {
+            if let Some((cur_idx, _, _, _)) = &st.signoff_preview {
+                if *cur_idx == idx {
+                    return;
+                }
+            }
+        }
+        if let Some(man) = &st.last_tier2 {
+            if let Some(a) = man.artifacts.get(idx) {
+                let p = PathBuf::from(&man.output_dir).join(&a.filename);
+                let content = fs::read_to_string(&p)
+                    .unwrap_or_else(|e| format!("(Could not read {}: {e})", p.display()));
+                st.signoff_preview = Some((idx, a.filename.clone(), a.sha256_hex.clone(), content));
+                return;
+            }
+        }
+        let preview_root = std::env::temp_dir().join("rom_studio_v5_preview");
+        if let Ok(man) = export_tier2_signoff_pack(&st.active_branch, &st.sol, &preview_root) {
+            if let Some(a) = man.artifacts.get(idx) {
+                let p = PathBuf::from(&man.output_dir).join(&a.filename);
+                let content = fs::read_to_string(&p)
+                    .unwrap_or_else(|e| format!("(Preview error: {e})"));
+                st.signoff_preview = Some((idx, a.filename.clone(), a.sha256_hex.clone(), content));
+            }
+        }
+    }
+
+    fn open_doc_tab(&mut self, cx: &mut Cx, tab: DocTab) {
+        if let Some(st) = self.state.as_mut() {
+            st.doc_tab = tab;
+            st.layout.active_doc_tab = tab.code().into();
+            st.maximized_pane = None;
+            if st.secondary_doc_tab == tab {
+                st.secondary_doc_tab = DocTab::next_pair_excluding(tab, st.secondary_doc_tab);
+                st.layout.secondary_doc_tab = st.secondary_doc_tab.code().into();
+            }
+            st.perspective = match tab {
+                DocTab::ParetoDse => Perspective::Explore,
+                DocTab::PhysicalTwin | DocTab::MixedScope => Perspective::Physical,
+                DocTab::SpiceBitline | DocTab::PdnWarpage | DocTab::BerEcc | DocTab::SignoffPack => Perspective::Verify,
+            };
+            if tab == DocTab::MixedScope {
+                Self::ensure_scope_loaded(st);
+            } else if tab == DocTab::SignoffPack {
+                Self::refresh_signoff_preview(st, false);
+            }
+        }
+        self.sync_ui(cx);
+    }
+
+    fn open_2up_scope_codebug(&mut self, cx: &mut Cx) {
+        if let Some(st) = self.state.as_mut() {
+            st.maximized_pane = None;
+            st.doc_tab = DocTab::PhysicalTwin;
+            st.view_mode = ViewMode::Floorplan2D;
+            st.secondary_doc_tab = DocTab::MixedScope;
+            st.viewport_layout = ViewportLayout::Split2Up;
+            st.layout.active_doc_tab = DocTab::PhysicalTwin.code().into();
+            st.layout.secondary_doc_tab = DocTab::MixedScope.code().into();
+            st.layout.viewport_layout = "2up".into();
+            st.layout.split_2up_vertical = true;
+            st.perspective = Perspective::Physical;
+            Self::ensure_scope_loaded(st);
+            st.status_banner = tr(
+                st.layout.lang,
+                "2-Up Co-Debug: Physical 2D Floorplan + Mixed-Signal Scope (click/drag Cursor A to cross-probe active die!)",
+                "双屏联合调试：2D 物理版图 + 混合信号示波器（拖动游标 A 实时联动高亮激活层！）",
+            ).into();
+        }
+        self.sync_ui(cx);
+    }
+
+    fn set_viewport_layout(&mut self, cx: &mut Cx, vl: ViewportLayout) {
+        if let Some(st) = self.state.as_mut() {
+            st.viewport_layout = vl;
+            st.maximized_pane = None;
+            st.layout.viewport_layout = match vl {
+                ViewportLayout::Focus1Up => "focus",
+                ViewportLayout::Split2Up => "2up",
+                ViewportLayout::Overview4Up => "4up",
+                ViewportLayout::Zen => "zen",
+            }.into();
+            if vl == ViewportLayout::Split2Up {
+                if st.secondary_doc_tab == st.doc_tab {
+                    st.secondary_doc_tab = DocTab::next_pair_excluding(st.doc_tab, st.secondary_doc_tab);
+                    st.layout.secondary_doc_tab = st.secondary_doc_tab.code().into();
+                }
+                if st.secondary_doc_tab == DocTab::MixedScope || st.doc_tab == DocTab::MixedScope {
+                    Self::ensure_scope_loaded(st);
+                }
+                if st.secondary_doc_tab == DocTab::SignoffPack || st.doc_tab == DocTab::SignoffPack {
+                    Self::refresh_signoff_preview(st, false);
+                }
+            }
+            if vl == ViewportLayout::Zen {
+                st.status_banner = tr(
+                    st.layout.lang,
+                    "Zen Focus Mode (97% pure viewport) — press Esc or click ⤡ Exit Zen to restore Ribbon & Rails",
+                    "禅模式（97% 纯净视口）— 按 Esc 或点击右上角「⤡ 退出禅模式」还原功能区与工具轨",
+                ).into();
+            }
+        }
+        self.sync_ui(cx);
+    }
+
+    fn open_vcd_file_picker(&mut self, cx: &mut Cx) {
+        if let Some(st) = self.state.as_mut() {
+            let root = st.projects_dir.parent().unwrap_or(std::path::Path::new("."));
+            let mut vcds: Vec<std::path::PathBuf> = Vec::new();
+            for dir in [
+                root.join("signoff_out/scope_runs"),
+                root.join("signoff_out/tier1"),
+                st.projects_dir.clone(),
+            ] {
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for ent in rd.flatten() {
+                        let p = ent.path();
+                        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                        if ext == "vcd" || ext == "fst" {
+                            vcds.push(p);
+                        }
+                    }
+                }
+            }
+            vcds.sort();
+            let cur = st.scope_session.as_ref().map(|s| s.vcd_path.clone()).unwrap_or_default();
+            let picked = if !vcds.is_empty() {
+                let cur_idx = vcds.iter().position(|p| p.display().to_string() == cur);
+                let next_idx = cur_idx.map(|i| (i + 1) % vcds.len()).unwrap_or(0);
+                Some(vcds[next_idx].clone())
+            } else {
+                std::process::Command::new("osascript")
+                    .args(["-e", "POSIX path of (choose file with prompt \"Select .vcd or .fst waveform file\" of type {\"vcd\", \"fst\"})"])
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .map(|o| std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
+            };
+            if let Some(vp) = picked {
+                match load_scope_from_waveform_file(&vp, Some(&st.sol)) {
+                    Ok(sess) => {
+                        let tend = sess.t_end_ns.max(1.0);
+                        st.scope_t_lo_ns = 0.0;
+                        st.scope_t_hi_ns = (tend * 0.55).max(10.0).min(tend);
+                        st.scope_cursor_a_ns = (tend * 0.16).min(tend);
+                        st.scope_cursor_b_ns = (tend * 0.36).min(tend);
+                        st.scope_scroll_y = 0.0;
+                        st.status_banner = format!(
+                            "Loaded external waveform via wellen v0.25 -> {} ({} ch · {:.1}ns)",
+                            sess.source_label, sess.channels.len(), sess.t_end_ns
+                        );
+                        st.scope_session = Some(sess);
+                        Self::sync_scope_cross_probe(st, false);
+                    }
+                    Err(e) => {
+                        st.status_banner = format!("wellen open error: {e}");
+                    }
+                }
+            }
+        }
+        self.sync_ui(cx);
+    }
+
+    fn run_scope_sim_now(&mut self, cx: &mut Cx) {
+        if let Some(st) = self.state.as_mut() {
+            let scope_dir = st.projects_dir.parent().unwrap_or(std::path::Path::new(".")).join("signoff_out/scope_runs");
+            match run_mixed_signal_scope_sim(&st.sol, &st.active_branch, &scope_dir) {
+                Ok(sess) => {
+                    let tend = sess.t_end_ns.max(1.0);
+                    st.scope_t_lo_ns = 0.0;
+                    st.scope_t_hi_ns = (tend * 0.55).max(10.0).min(tend);
+                    st.scope_cursor_a_ns = (tend * 0.16).min(tend);
+                    st.scope_cursor_b_ns = (tend * 0.36).min(tend);
+                    st.status_banner = format!(
+                        "Ran Mixed-Signal Scope Sim -> {} ({} cyc · {} ECC fix · IR {:.1}mV)",
+                        sess.vcd_path, sess.total_cycles, sess.ecc_flips_corrected, sess.peak_ir_mv
+                    );
+                    st.scope_session = Some(sess);
+                    Self::sync_scope_cross_probe(st, false);
+                }
+                Err(e) => {
+                    st.status_banner = format!("Scope sim error: {e}");
+                }
+            }
+        }
+        self.sync_ui(cx);
+    }
+
+    /// Global Workbench Tool toggle: docks the Mixed-Signal Oscilloscope cleanly
+    /// underneath the active Document Tab, or toggles closed.
+    #[allow(dead_code)]
     fn toggle_scope_tool(&mut self, cx: &mut Cx, force_open: bool) {
         if let Some(st) = self.state.as_mut() {
             if !force_open && st.maximized_pane == Some(PaneId::ScopeWaveform) {
@@ -1033,19 +1226,28 @@ impl App {
         match gate_id {
             1 => {
                 st.perspective = Perspective::Explore;
+                st.doc_tab = DocTab::ParetoDse;
+                st.layout.active_doc_tab = DocTab::ParetoDse.code().into();
+                st.inspector_open = true;
                 st.tree_expanded[0] = true;
                 st.tree_expanded[1] = true;
             }
             2 | 3 => {
                 st.perspective = Perspective::Physical;
+                st.doc_tab = DocTab::PhysicalTwin;
+                st.layout.active_doc_tab = DocTab::PhysicalTwin.code().into();
                 st.drawer_open = true;
                 st.drawer_tab = DrawerTab::TimeCursor40L;
             }
             4 => {
                 st.perspective = Perspective::Verify;
+                st.doc_tab = DocTab::BerEcc;
+                st.layout.active_doc_tab = DocTab::BerEcc.code().into();
             }
             5 => {
                 st.perspective = Perspective::Physical;
+                st.doc_tab = DocTab::PhysicalTwin;
+                st.layout.active_doc_tab = DocTab::PhysicalTwin.code().into();
                 st.view_mode = ViewMode::Floorplan2D;
                 st.overlay = FieldOverlay::Thermal;
                 st.die_z = 0;
@@ -1053,17 +1255,24 @@ impl App {
             }
             6 => {
                 st.perspective = Perspective::Physical;
+                st.doc_tab = DocTab::PhysicalTwin;
+                st.layout.active_doc_tab = DocTab::PhysicalTwin.code().into();
                 st.view_mode = ViewMode::Floorplan2D;
                 st.overlay = FieldOverlay::IrDrop;
                 st.die_z = st.params.effective_stack_layers(); // top tier has highest KCL IR-drop!
             }
             7 => {
                 st.perspective = Perspective::Physical;
+                st.doc_tab = DocTab::PhysicalTwin;
+                st.layout.active_doc_tab = DocTab::PhysicalTwin.code().into();
                 st.view_mode = ViewMode::Exploded25D;
                 st.overlay = FieldOverlay::Warpage;
             }
             _ => {
                 st.perspective = Perspective::Explore;
+                st.doc_tab = DocTab::ParetoDse;
+                st.layout.active_doc_tab = DocTab::ParetoDse.code().into();
+                st.inspector_open = true;
                 st.tree_expanded[6] = true;
             }
         }
@@ -1393,13 +1602,26 @@ impl App {
                 HostBridgeEvent::ViewportSteered(cmd) => {
                     if let Some(p) = cmd.perspective {
                         match p.to_lowercase().as_str() {
-                            "physical" => st.perspective = Perspective::Physical,
-                            "verify" => st.perspective = Perspective::Verify,
-                            "scope" => {
-                                st.drawer_open = true;
-                                st.drawer_tab = DrawerTab::ScopeVcd;
+                            "physical" => {
+                                st.perspective = Perspective::Physical;
+                                st.doc_tab = DocTab::PhysicalTwin;
+                                st.layout.active_doc_tab = DocTab::PhysicalTwin.code().into();
                             }
-                            _ => st.perspective = Perspective::Explore,
+                            "verify" => {
+                                st.perspective = Perspective::Verify;
+                                st.doc_tab = DocTab::SpiceBitline;
+                                st.layout.active_doc_tab = DocTab::SpiceBitline.code().into();
+                            }
+                            "scope" => {
+                                st.doc_tab = DocTab::MixedScope;
+                                st.layout.active_doc_tab = DocTab::MixedScope.code().into();
+                                Self::ensure_scope_loaded(st);
+                            }
+                            _ => {
+                                st.perspective = Perspective::Explore;
+                                st.doc_tab = DocTab::ParetoDse;
+                                st.layout.active_doc_tab = DocTab::ParetoDse.code().into();
+                            }
                         }
                     }
                     if let Some(vm) = cmd.view_mode {
@@ -1512,6 +1734,7 @@ impl App {
                         body: format!("Wrote {} files + manifest.sha256 to {}", man.artifacts.len(), man.output_dir),
                     });
                     st.last_tier2 = Some(*man);
+                    Self::refresh_signoff_preview(st, true);
                 }
                 HostBridgeEvent::ApprovalRequested(pending) => {
                     st.status_banner = format!("⏸ Host Approval Required: {}", pending.tool);
@@ -1621,6 +1844,12 @@ impl App {
         script_apply_eval!(cx, b, { draw_bg +: { active_on: #(on) } draw_text +: { active_on: #(on) } });
     }
 
+    fn set_rail_alert(&self, cx: &mut Cx, id: &[LiveId], alert: bool) {
+        let on: f64 = if alert { 1.0 } else { 0.0 };
+        let mut b = self.ui.button(cx, id);
+        script_apply_eval!(cx, b, { draw_bg +: { alert_on: #(on) } draw_text +: { alert_on: #(on) } });
+    }
+
     fn apply_chrome_theme(&mut self, cx: &mut Cx, theme: UiTheme) {
         if self.last_theme == Some(theme) {
             return;
@@ -1628,36 +1857,32 @@ impl App {
         self.last_theme = Some(theme);
         let lt = theme.light_f();
         for id in [
-            ids!(shell_col), ids!(topbar), ids!(persp_bar), ids!(proofbar),
-            ids!(ctx_bar), ids!(scope_bar), ids!(scope_meas_pill), ids!(statusbar),
+            ids!(shell_col), ids!(proofbar), ids!(left_rail), ids!(right_rail),
+            ids!(doc_tab_bar), ids!(scope_bar), ids!(scope_meas_pill), ids!(statusbar),
         ] {
             set_view_light(cx, self.ui.view(cx, id), lt);
         }
         for id in [
-            ids!(proof_corner_lbl), ids!(proof_pass_lbl), ids!(view_title),
-            ids!(zs_lbl), ids!(scope_bar_info), ids!(status_left), ids!(status_right),
+            ids!(proof_corner_lbl), ids!(proof_pass_lbl),
+            ids!(scope_bar_info), ids!(status_left), ids!(status_right),
         ] {
             set_label_light(cx, self.ui.label(cx, id), lt);
         }
-        let btns: [&[LiveId]; 62] = [
-            ids!(btn_project), ids!(btn_model), ids!(btn_profile), ids!(btn_config),
-            ids!(btn_save), ids!(btn_undo), ids!(btn_redo),
-            ids!(tab_explore), ids!(tab_physical), ids!(tab_verify),
-            ids!(btn_cmdk), ids!(btn_tier_pill), ids!(btn_scope), ids!(btn_codex),
-            ids!(btn_lang), ids!(btn_theme), ids!(btn_help), ids!(btn_setup),
+        let btns: [&[LiveId]; 44] = [
             ids!(g_cap), ids!(g_5fps), ids!(g_ttft), ids!(g_ecc),
             ids!(g_dt), ids!(g_ir), ids!(g_bow), ids!(g_bom),
-            ids!(btn_show_insp),
-            ids!(vm_2d), ids!(vm_25d), ids!(vm_3d),
-            ids!(t_probe), ids!(t_pan), ids!(t_box), ids!(t_ruler), ids!(t_fit),
-            ids!(dz_base), ids!(dz_0), ids!(dz_1), ids!(dz_2), ids!(dz_3), ids!(dz_4), ids!(dz_5),
-            ids!(zs_dec), ids!(zs_inc),
-            ids!(ov_therm), ids!(ov_ir), ids!(ov_ber), ids!(ov_bow),
-            ids!(zm_out), ids!(zm_in), ids!(btn_run_tier1),
+            ids!(r_l_tree), ids!(r_l_gates), ids!(r_l_diff), ids!(r_l_cfg),
+            ids!(r_r_ai), ids!(r_r_diag), ids!(r_r_wave),
+            ids!(dt_twin), ids!(dt_pareto), ids!(dt_spice), ids!(dt_pdn),
+            ids!(dt_ber), ids!(dt_scope), ids!(dt_signoff),
+            ids!(btn_pair_tab), ids!(btn_split_dir),
+            ids!(vl_focus), ids!(vl_2up), ids!(vl_4up), ids!(vl_zen),
             ids!(btn_scope_open),
             ids!(sc_f_all), ids!(sc_f_dig), ids!(sc_f_ana), ids!(sc_f_err),
             ids!(sc_radix), ids!(sc_prev_edge), ids!(sc_next_edge),
             ids!(sc_zm_out), ids!(sc_zm_in), ids!(sc_fit),
+            ids!(sb_tc), ids!(sb_gates), ids!(sb_solv),
+            ids!(btn_restore_max), ids!(btn_exit_zen),
         ];
         for id in btns {
             set_btn_light(cx, self.ui.button(cx, id), lt);
@@ -1672,20 +1897,28 @@ impl App {
             return;
         }
         self.last_lang = Some(lang);
-        self.ui.button(cx, ids!(btn_config)).set_text(cx, tr(lang, "Config", "配置"));
-        self.ui.button(cx, ids!(tab_explore)).set_text(cx, tr(lang, "Explore 1", "探索 1"));
-        self.ui.button(cx, ids!(tab_physical)).set_text(cx, tr(lang, "Physical 2", "物理 2"));
-        self.ui.button(cx, ids!(tab_verify)).set_text(cx, tr(lang, "Verify 3", "验证 3"));
-        self.ui.button(cx, ids!(btn_cmdk)).set_text(cx, tr(lang, "Cmd… ⌘K", "命令 ⌘K"));
-        self.ui.button(cx, ids!(btn_scope)).set_text(cx, tr(lang, "〜 Scope ⌘4", "〜 示波器 ⌘4"));
-        self.ui.button(cx, ids!(btn_show_insp)).set_text(cx, tr(lang, "Tree ⌘I", "参数树 ⌘I"));
-        self.ui.button(cx, ids!(t_probe)).set_text(cx, tr(lang, "Prb", "探针"));
-        self.ui.button(cx, ids!(t_pan)).set_text(cx, tr(lang, "Pan", "平移"));
-        self.ui.button(cx, ids!(t_box)).set_text(cx, tr(lang, "Box", "框选"));
-        self.ui.button(cx, ids!(t_ruler)).set_text(cx, tr(lang, "Rul", "标尺"));
-        self.ui.button(cx, ids!(t_fit)).set_text(cx, tr(lang, "Fit", "适配"));
-        self.ui.button(cx, ids!(ov_therm)).set_text(cx, tr(lang, "Therm", "热场"));
-        self.ui.button(cx, ids!(ov_bow)).set_text(cx, tr(lang, "Bow", "翘曲"));
+        self.ui.button(cx, ids!(r_l_tree)).set_text(cx, tr(lang, "☰\nTree", "☰\n参数"));
+        self.ui.button(cx, ids!(r_l_gates)).set_text(cx, tr(lang, "8G\nSpec", "8门\n约束"));
+        self.ui.button(cx, ids!(r_l_diff)).set_text(cx, tr(lang, "Δ\nDiff", "Δ\n对比"));
+        self.ui.button(cx, ids!(r_l_cfg)).set_text(cx, tr(lang, "⚙\nCfg", "⚙\n配置"));
+        self.ui.button(cx, ids!(r_r_ai)).set_text(cx, tr(lang, "✦\nAI", "✦\n助手"));
+        self.ui.button(cx, ids!(r_r_wave)).set_text(cx, tr(lang, "〜\n2D+W", "〜\n波形"));
+
+        let zh = lang.is_zh();
+        self.ui.button(cx, ids!(dt_twin)).set_text(cx, DocTab::PhysicalTwin.short_label(zh));
+        self.ui.button(cx, ids!(dt_pareto)).set_text(cx, DocTab::ParetoDse.short_label(zh));
+        self.ui.button(cx, ids!(dt_spice)).set_text(cx, DocTab::SpiceBitline.short_label(zh));
+        self.ui.button(cx, ids!(dt_pdn)).set_text(cx, DocTab::PdnWarpage.short_label(zh));
+        self.ui.button(cx, ids!(dt_ber)).set_text(cx, DocTab::BerEcc.short_label(zh));
+        self.ui.button(cx, ids!(dt_scope)).set_text(cx, DocTab::MixedScope.short_label(zh));
+        self.ui.button(cx, ids!(dt_signoff)).set_text(cx, DocTab::SignoffPack.short_label(zh));
+
+        self.ui.button(cx, ids!(vl_focus)).set_text(cx, tr(lang, "▣ 1-Up", "▣ 专注"));
+        self.ui.button(cx, ids!(vl_2up)).set_text(cx, tr(lang, "◫ 2-Up", "◫ 双屏"));
+        self.ui.button(cx, ids!(vl_4up)).set_text(cx, tr(lang, "⊞ 4-Up", "⊞ 四宫"));
+        self.ui.button(cx, ids!(vl_zen)).set_text(cx, tr(lang, "⤢ Zen", "⤢ 禅"));
+        self.ui.button(cx, ids!(btn_exit_zen)).set_text(cx, tr(lang, "⤡ Exit Zen (Esc)", "⤡ 退出禅模式 (Esc)"));
+
         self.ui.button(cx, ids!(btn_scope_run)).set_text(cx, tr(lang, "▶ Run Sim", "▶ 运行仿真"));
         self.ui.button(cx, ids!(btn_scope_open)).set_text(cx, tr(lang, "Open .vcd", "打开 .vcd"));
         self.ui.button(cx, ids!(sc_f_all)).set_text(cx, tr(lang, "All", "全部"));
@@ -1694,6 +1927,10 @@ impl App {
         self.ui.button(cx, ids!(sc_prev_edge)).set_text(cx, tr(lang, "◄ Edge", "◄ 跳变"));
         self.ui.button(cx, ids!(sc_next_edge)).set_text(cx, tr(lang, "Edge ►", "跳变 ►"));
         self.ui.button(cx, ids!(sc_fit)).set_text(cx, tr(lang, "Fit", "适配"));
+
+        self.ui.button(cx, ids!(sb_tc)).set_text(cx, tr(lang, "⏱ 40L", "⏱ 时序"));
+        self.ui.button(cx, ids!(sb_gates)).set_text(cx, tr(lang, "8-Gates", "8项门限"));
+        self.ui.button(cx, ids!(sb_solv)).set_text(cx, tr(lang, "Solvers", "求解器"));
     }
 
     fn toggle_ui_lang(&mut self, cx: &mut Cx) {
@@ -1725,108 +1962,113 @@ impl App {
     }
 
     fn sync_ui(&mut self, cx: &mut Cx) {
+        // Keep inline Signoff Pack preview populated whenever Signoff tab is displayed!
+        if let Some(st) = self.state.as_mut() {
+            let signoff_visible = st.doc_tab == DocTab::SignoffPack
+                || (st.viewport_layout == ViewportLayout::Split2Up && st.secondary_doc_tab == DocTab::SignoffPack)
+                || st.maximized_pane == Some(PaneId::VerifyManifest);
+            if signoff_visible && st.signoff_preview.is_none() {
+                Self::refresh_signoff_preview(st, false);
+            }
+            if st.is_scope_visible() && st.scope_session.is_none() {
+                Self::ensure_scope_loaded(st);
+            }
+            // Mirror open drawer/rail states into LayoutPrefs for cold-restart persistence
+            st.layout.left_rail_open = st.inspector_open;
+            st.layout.right_rail_open = st.agent_open;
+            st.layout.bottom_dock_open = st.drawer_open;
+            st.layout.active_doc_tab = st.doc_tab.code().into();
+            st.layout.secondary_doc_tab = st.secondary_doc_tab.code().into();
+            st.layout.viewport_layout = st.viewport_layout.code().into();
+        }
+
         let Some(st) = self.state.clone() else { return };
         let lang = st.layout.lang;
         let theme = st.layout.theme;
+        let zen = st.viewport_layout == ViewportLayout::Zen;
         self.apply_chrome_theme(cx, theme);
         self.apply_chrome_lang(cx, lang);
-        // Keep SharedHostState.layout_prefs in sync so MCP `rom_project_save` preserves dragged splitters & lang/theme (`P1-04`).
+        // Keep SharedHostState.layout_prefs in sync so MCP `rom_project_save` preserves V5 layout & lang/theme.
         if let Some(hs) = &self.host_state {
             if let Ok(mut h) = hs.try_lock() {
                 h.layout_prefs = st.layout.clone();
             }
         }
 
-        // 1. Top Bar Workspace / Model / Profile / Undo / Perspectives / i18n / Theme
-        self.ui.button(cx, ids!(btn_project)).set_text(
-            cx,
-            &format!("{}{} ▾", st.project_name, if st.dirty { "*" } else { "" }),
-        );
-        self.ui.button(cx, ids!(btn_model)).set_text(cx, &format!("{} ▾", st.params.model.name));
-        self.ui.button(cx, ids!(btn_profile)).set_text(cx, &format!("● {} ▾", st.active_branch));
-        let save_txt = if st.dirty { tr(lang, "Save*", "保存*") } else { tr(lang, "Save", "保存") };
-        self.ui.button(cx, ids!(btn_save)).set_text(cx, save_txt);
-        self.set_seg(cx, ids!(btn_save), st.dirty);
-        self.set_seg(cx, ids!(btn_undo), st.can_undo);
-        self.set_seg(cx, ids!(btn_redo), st.can_redo);
-        self.ui.button(cx, ids!(btn_lang)).set_text(cx, lang.pill_text());
-        self.set_seg(cx, ids!(btn_lang), lang.is_zh());
-        self.ui.button(cx, ids!(btn_theme)).set_text(cx, theme.pill_text());
-        self.set_seg(cx, ids!(btn_theme), theme.is_light());
-        self.set_seg(cx, ids!(btn_help), st.help_modal_open);
+        // 1. Office / AEDT Fluent Ribbon Bar
+        self.ui.ribbon_bar(cx, ids!(ribbon_bar)).sync_state(cx, &st);
 
-        for (id, p) in [
-            (ids!(tab_explore), Perspective::Explore),
-            (ids!(tab_physical), Perspective::Physical),
-            (ids!(tab_verify), Perspective::Verify),
-        ] {
-            let on: f64 = if st.perspective == p { 1.0 } else { 0.0 };
-            let mut b = self.ui.button(cx, id);
-            script_apply_eval!(cx, b, { draw_bg +: { is_active: #(on) } draw_text +: { is_active: #(on) } });
-        }
-
-        let t_pill = if st.tier1_running {
-            "◌ Tier-1...".into()
-        } else if st.calibration.calibrated {
-            format!("T0 {:.1}ms · T1✓", st.sol.total_solve_us as f64 / 1000.0)
-        } else {
-            format!("T0 {:.1}ms", st.sol.total_solve_us as f64 / 1000.0)
-        };
-        self.ui.button(cx, ids!(btn_tier_pill)).set_text(cx, &t_pill);
-        self.set_seg(cx, ids!(btn_tier_pill), st.tier1_running || st.calibration.calibrated);
-        let sc_on: f64 = if st.is_scope_visible() { 1.0 } else { 0.0 };
-        let mut b_sc = self.ui.button(cx, ids!(btn_scope));
-        script_apply_eval!(cx, b_sc, { draw_bg +: { open_on: #(sc_on) } });
-        let cx_on: f64 = if st.agent_open { 1.0 } else { 0.0 };
-        let mut b_cx = self.ui.button(cx, ids!(btn_codex));
-        script_apply_eval!(cx, b_cx, { draw_bg +: { open_on: #(cx_on) } });
-
-        // 2. 8 Atomic *.req.splash Gate Chips
-        let gate_ids = [
-            ids!(g_cap), ids!(g_5fps), ids!(g_ttft), ids!(g_ecc),
-            ids!(g_dt), ids!(g_ir), ids!(g_bow), ids!(g_bom),
-        ];
-        let short_tags = ["CAP", "5FPS", "TTFT", "ECC", "ΔT", "IR", "BOW", "BOM"];
-        for (i, gid) in gate_ids.iter().enumerate() {
-            if let Some(g) = st.sol.gates.get(i) {
-                let mut b = self.ui.button(cx, *gid);
-                b.set_text(cx, &format!("{} {}", short_tags[i], g.value_str));
-                let p_on: f64 = if g.pass { 1.0 } else { 0.0 };
-                script_apply_eval!(cx, b, { draw_bg +: { pass_on: #(p_on) } draw_text +: { pass_on: #(p_on) } });
+        // 2. 24px 8-Gate Micro Proof Strip (togglable in View & AI, hidden in Zen!)
+        let show_proof = !zen && st.layout.proof_strip_visible;
+        self.ui.view(cx, ids!(proofbar)).set_visible(cx, show_proof);
+        if show_proof {
+            let gate_ids = [
+                ids!(g_cap), ids!(g_5fps), ids!(g_ttft), ids!(g_ecc),
+                ids!(g_dt), ids!(g_ir), ids!(g_bow), ids!(g_bom),
+            ];
+            let short_tags = ["CAP", "5FPS", "TTFT", "ECC", "ΔT", "IR", "BOW", "BOM"];
+            for (i, gid) in gate_ids.iter().enumerate() {
+                if let Some(g) = st.sol.gates.get(i) {
+                    let mut b = self.ui.button(cx, *gid);
+                    b.set_text(cx, &format!("{} {}", short_tags[i], g.value_str));
+                    let p_on: f64 = if g.pass { 1.0 } else { 0.0 };
+                    script_apply_eval!(cx, b, { draw_bg +: { pass_on: #(p_on) } draw_text +: { pass_on: #(p_on) } });
+                }
             }
+            let c_tag = st.params.corner.code().split_whitespace().next().unwrap_or("TT");
+            self.ui.label(cx, ids!(proof_corner_lbl)).set_text(
+                cx,
+                &format!(
+                    "{c_tag} {:.0}°C · {:.2}V · {}",
+                    st.params.effective_t_sink_c(),
+                    st.params.effective_vdd_v(),
+                    st.params.logic_node.code(),
+                ),
+            );
+            let mut pass_lbl = self.ui.label(cx, ids!(proof_pass_lbl));
+            pass_lbl.set_text(
+                cx,
+                &format!("{}/8 {}", st.sol.pass_count, if st.sol.all_pass { tr(lang, "PASS", "通过") } else { tr(lang, "FAIL", "未通过") }),
+            );
+            let p_ok_f: f64 = if st.sol.all_pass { 1.0 } else { 0.0 };
+            script_apply_eval!(cx, pass_lbl, { draw_text +: { pass_ok: #(p_ok_f) } });
         }
-        let c_tag = st.params.corner.code().split_whitespace().next().unwrap_or("TT");
-        self.ui.label(cx, ids!(proof_corner_lbl)).set_text(
-            cx,
-            &format!(
-                "{c_tag} {:.0}°C · {:.2}V · {} · {}",
-                st.params.effective_t_sink_c(),
-                st.params.effective_vdd_v(),
-                st.params.logic_node.code(),
-                tr(lang, "Design Spec", "设计约束")
-            ),
-        );
-        let mut pass_lbl = self.ui.label(cx, ids!(proof_pass_lbl));
-        pass_lbl.set_text(
-            cx,
-            &format!("{}/8 {}", st.sol.pass_count, if st.sol.all_pass { tr(lang, "PASS", "通过") } else { tr(lang, "FAIL", "未通过") }),
-        );
-        let p_ok_f: f64 = if st.sol.all_pass { 1.0 } else { 0.0 };
-        script_apply_eval!(cx, pass_lbl, { draw_text +: { pass_ok: #(p_ok_f) } });
 
-        // 3. Draggable Layout Dimensions & Per-Pane Maximize Orchestration!
+        // 3. Draggable Layout Dimensions, Edge Rails & Viewport Layout Orchestration!
         let max_p = st.maximized_pane;
-        let codex_max = max_p == Some(PaneId::CodexPane);
-        let drawer_max = max_p == Some(PaneId::BottomDrawer);
-        let scope_max = max_p == Some(PaneId::ScopeWaveform);
-        let canvas_pane_max = matches!(
-            max_p,
-            Some(PaneId::CadTwin | PaneId::ParetoPlot | PaneId::DiffMatrix | PaneId::VerifySpice | PaneId::VerifyPdnBow | PaneId::VerifyBerEcc | PaneId::VerifyManifest)
-        );
-        let scope_dock_active = st.drawer_tab == DrawerTab::ScopeVcd && (st.drawer_open || scope_max);
+        let codex_max = max_p == Some(PaneId::CodexPane) && !zen;
+        let drawer_max = max_p == Some(PaneId::BottomDrawer) && !zen;
+        let scope_max = max_p == Some(PaneId::ScopeWaveform) && !zen;
+        let scope_dock_active = !zen && st.drawer_tab == DrawerTab::ScopeVcd && (st.drawer_open || scope_max);
 
-        // Left Parameter Hierarchy Tree Slot + Splitter (defaults hidden when Scope is maximized, but Cmd+I can toggle it live!)
-        let show_insp = if scope_max {
+        // Left & Right 44px Collapsible Edge Tool Rails
+        self.ui.view(cx, ids!(left_rail)).set_visible(cx, !zen && !codex_max);
+        self.ui.view(cx, ids!(right_rail)).set_visible(cx, !zen && !codex_max);
+        self.set_seg(cx, ids!(r_l_tree), st.inspector_open);
+        self.set_seg(cx, ids!(r_l_gates), st.drawer_open && st.drawer_tab == DrawerTab::Constraints8);
+        self.set_seg(cx, ids!(r_l_diff), st.maximized_pane == Some(PaneId::DiffMatrix));
+        self.set_seg(cx, ids!(r_r_ai), st.agent_open);
+        let fail_cnt = 8usize.saturating_sub(st.sol.pass_count);
+        if fail_cnt > 0 {
+            self.ui.button(cx, ids!(r_r_diag)).set_text(
+                cx,
+                &format!("⚠{}\n{}", fail_cnt, tr(lang, "Fix", "修复")),
+            );
+            self.set_rail_alert(cx, ids!(r_r_diag), true);
+            self.set_seg(cx, ids!(r_r_diag), false);
+        } else {
+            self.ui.button(cx, ids!(r_r_diag)).set_text(cx, "✓\n8/8");
+            self.set_rail_alert(cx, ids!(r_r_diag), false);
+            self.set_seg(cx, ids!(r_r_diag), false);
+        }
+        self.set_seg(
+            cx,
+            ids!(r_r_wave),
+            st.viewport_layout == ViewportLayout::Split2Up && st.secondary_doc_tab == DocTab::MixedScope,
+        );
+
+        // Left Parameter Hierarchy Tree Slot + Splitter (hidden in Zen!)
+        let show_insp = !zen && if scope_max {
             st.scope_max_show_insp && !codex_max
         } else {
             st.inspector_open && !codex_max
@@ -1838,59 +2080,54 @@ impl App {
             self.ui.param_tree(cx, ids!(param_tree)).sync_state(cx, &st);
         }
         self.ui.drag_splitter(cx, ids!(split_insp)).set_splitter_visible(cx, show_insp);
-        self.ui.button(cx, ids!(btn_show_insp)).set_visible(cx, !show_insp && !codex_max);
-        self.ui.button(cx, ids!(btn_restore_max)).set_visible(cx, max_p.is_some());
-        if max_p.is_some() {
-            // Compact restore pill so Verify/Explore ctx_bar buttons NEVER clip (`G2.3` `P1-01`)!
-            self.ui
-                .button(cx, ids!(btn_restore_max))
-                .set_text(cx, tr(lang, "⤡ Restore (Esc)", "⤡ 还原 (Esc)"));
-        }
 
         // Center Column
         self.ui.view(cx, ids!(center_col)).set_visible(cx, !codex_max);
-        self.ui.view(cx, ids!(ctx_bar)).set_visible(cx, !drawer_max && !scope_max && !codex_max);
+        let show_doc_bar = !zen && !drawer_max && !scope_max && !codex_max;
+        self.ui.view(cx, ids!(doc_tab_bar)).set_visible(cx, show_doc_bar);
         self.ui.view(cx, ids!(canvas_wrap)).set_visible(cx, !drawer_max && !scope_max && !codex_max);
+        self.ui.view(cx, ids!(zen_exit_wrap)).set_visible(cx, zen);
 
-        // Context CAD / Verify Toolbar (strictly for the 3 Workflow Stages: Explore / Physical / Verify!)
-        let is_verify = st.perspective == Perspective::Verify;
-        let is_cad = !is_verify;
-        let is_2d = st.view_mode == ViewMode::Floorplan2D;
-        self.ui.view(cx, ids!(grp_view_mode)).set_visible(cx, is_cad);
-        self.ui.view(cx, ids!(grp_2d_tools)).set_visible(cx, is_cad && is_2d);
-        self.ui.view(cx, ids!(grp_die_z)).set_visible(cx, is_cad);
-        self.ui.view(cx, ids!(grp_zspread)).set_visible(cx, is_cad && st.view_mode == ViewMode::Exploded25D);
-        self.ui.view(cx, ids!(grp_overlay)).set_visible(cx, is_cad);
-        self.ui.view(cx, ids!(grp_zoom)).set_visible(cx, is_cad);
-        self.ui.view(cx, ids!(grp_verify_btns)).set_visible(cx, is_verify);
-        if is_verify {
-            let compact_v = max_p.is_some();
-            let eng = detect_native_eda_engines();
-            let has_native = eng.ccx_version.is_some() || eng.ngspice_version.is_some() || eng.verilator_version.is_some();
-            self.ui.button(cx, ids!(btn_run_tier1)).set_text(
-                cx,
-                if compact_v {
-                    tr(lang, "▶ Tier-1 Verify", "▶ Tier-1 校验")
-                } else if has_native {
-                    tr(
-                        lang,
-                        "▶ Run Tier-1 Verify (CalculiX + ngspice + Verilator)",
-                        "▶ 运行 Tier-1 校验 (CalculiX + ngspice + Verilator)",
-                    )
-                } else {
-                    tr(lang, "▶ Run Tier-1 Verify (48×48 FEM + SPICE3)", "▶ 运行 Tier-1 校验 (48×48 FEM + SPICE3)")
-                },
-            );
-            self.ui.button(cx, ids!(btn_export_tier2)).set_text(
-                cx,
-                if compact_v {
-                    tr(lang, "Export Tier-2", "导出 Tier-2")
-                } else {
-                    tr(lang, "Export Tier-2 Foundry Pack", "导出 Tier-2 流片签核包")
-                },
-            );
+        // Document Tab Bar Active States & 2-Up Pair Controls
+        if show_doc_bar {
+            let dt_map = [
+                (ids!(dt_twin), DocTab::PhysicalTwin),
+                (ids!(dt_pareto), DocTab::ParetoDse),
+                (ids!(dt_spice), DocTab::SpiceBitline),
+                (ids!(dt_pdn), DocTab::PdnWarpage),
+                (ids!(dt_ber), DocTab::BerEcc),
+                (ids!(dt_scope), DocTab::MixedScope),
+                (ids!(dt_signoff), DocTab::SignoffPack),
+            ];
+            for (bid, dt) in dt_map {
+                self.set_seg(cx, bid, max_p.is_none() && st.doc_tab == dt);
+            }
+            self.ui.button(cx, ids!(btn_restore_max)).set_visible(cx, max_p.is_some());
+            if max_p.is_some() {
+                self.ui.button(cx, ids!(btn_restore_max)).set_text(cx, tr(lang, "⤡ Restore", "⤡ 还原"));
+            }
+            let is_2up = st.viewport_layout == ViewportLayout::Split2Up;
+            self.ui.view(cx, ids!(grp_2up_ctrls)).set_visible(cx, is_2up);
+            if is_2up {
+                self.ui.button(cx, ids!(btn_pair_tab)).set_text(
+                    cx,
+                    &format!("+ {} ▾", st.secondary_doc_tab.short_label(lang.is_zh())),
+                );
+                self.ui.button(cx, ids!(btn_split_dir)).set_text(
+                    cx,
+                    if st.layout.split_2up_vertical { "◫ L/R" } else { "⊟ T/B" },
+                );
+            }
+            self.set_seg(cx, ids!(vl_focus), st.viewport_layout == ViewportLayout::Focus1Up);
+            self.set_seg(cx, ids!(vl_2up), st.viewport_layout == ViewportLayout::Split2Up);
+            self.set_seg(cx, ids!(vl_4up), st.viewport_layout == ViewportLayout::Overview4Up);
+            self.set_seg(cx, ids!(vl_zen), st.viewport_layout == ViewportLayout::Zen);
         }
-        if scope_dock_active {
+
+        // Contextual Mixed-Signal Scope Bar (ONLY shown when Scope is active in Hero, 2-Up, or Bottom Dock!)
+        let show_scope_bar = st.is_scope_visible() && !zen && !codex_max && !drawer_max;
+        self.ui.view(cx, ids!(scope_bar)).set_visible(cx, show_scope_bar);
+        if show_scope_bar {
             self.ui.button(cx, ids!(sc_radix)).set_text(cx, st.scope_radix.label());
             self.set_seg(cx, ids!(sc_f_all), st.scope_filter == ScopeFilter::All);
             self.set_seg(cx, ids!(sc_f_dig), st.scope_filter == ScopeFilter::DigitalOnly);
@@ -1913,94 +2150,36 @@ impl App {
                         None
                     }
                 }).unwrap_or_default();
-                if scope_max {
-                    format!(
-                        "{} A:{:.1} B:{:.1} Δt={:+.1}ns({:+.1}c){} ECC:{}/{} {}",
-                        sess.corner_code, ca, cb, dt_ns, d_cyc, sel_delta, sess.ecc_flips_corrected, sess.ecc_uncorrectable, die_lbl
-                    )
-                } else {
-                    format!(
-                        "Δt={:+.1}ns{} ECC:{}f {}",
-                        dt_ns, sel_delta, sess.ecc_flips_corrected, die_lbl
-                    )
-                }
+                format!(
+                    "{} A:{:.1} B:{:.1} Δt={:+.1}ns({:+.1}c){} ECC:{}/{} {}",
+                    sess.corner_code, ca, cb, dt_ns, d_cyc, sel_delta, sess.ecc_flips_corrected, sess.ecc_uncorrectable, die_lbl
+                )
             } else {
                 format!("wellen v0.25 · Cross-Probe → {die_lbl}")
             };
             self.ui.label(cx, ids!(scope_bar_info)).set_text(cx, &meas_line);
         }
-        self.ui.label(cx, ids!(zs_lbl)).set_text(cx, &format!("{:.1}×", st.z_spread));
 
-        // Dynamic D0..D(H-1) visibility (supports arbitrary 1H..12H stacks; dz_5 tracks top tier when H > 6!)
-        let h_tiers = st.params.effective_stack_layers();
-        self.ui.button(cx, ids!(dz_1)).set_visible(cx, h_tiers >= 2);
-        self.ui.button(cx, ids!(dz_2)).set_visible(cx, h_tiers >= 3);
-        self.ui.button(cx, ids!(dz_3)).set_visible(cx, h_tiers >= 4);
-        self.ui.button(cx, ids!(dz_4)).set_visible(cx, h_tiers >= 5);
-        self.ui.button(cx, ids!(dz_5)).set_visible(cx, h_tiers >= 6);
-        let top_btn_z = if h_tiers > 6 { h_tiers } else { 6 };
-        self.ui.button(cx, ids!(dz_5)).set_text(cx, &format!("D{}", top_btn_z - 1));
-
-        let vt = match st.perspective {
-            Perspective::Explore => {
-                if h_tiers >= 5 {
-                    format!("{} {} {:.1}×", tr(lang, "Exp", "探索"), st.view_mode.code(), st.zoom)
-                } else {
-                    format!("{} · {} ({:.1}×)", tr(lang, "Explore", "探索"), st.view_mode.code(), st.zoom)
-                }
-            }
-            Perspective::Physical => format!(
-                "CAD {} · {} · {:.1}×",
-                st.view_mode.code(),
-                if st.die_z == 0 { tr(lang, "Base", "底层").to_string() } else { format!("D{}", st.die_z - 1) },
-                st.zoom
-            ),
-            Perspective::Verify => format!("{} · {}", tr(lang, "Verify", "验证"), st.params.corner.code()),
-        };
-        self.ui.label(cx, ids!(view_title)).set_text(cx, &vt);
-
-        self.set_seg(cx, ids!(vm_2d), st.view_mode == ViewMode::Floorplan2D);
-        self.set_seg(cx, ids!(vm_25d), st.view_mode == ViewMode::Exploded25D);
-        self.set_seg(cx, ids!(vm_3d), st.view_mode == ViewMode::Cutaway3D);
-        self.set_seg(cx, ids!(t_probe), st.cad_tool == CadTool::Probe);
-        self.set_seg(cx, ids!(t_pan), st.cad_tool == CadTool::Pan);
-        self.set_seg(cx, ids!(t_box), st.cad_tool == CadTool::BoxZoom);
-        self.set_seg(cx, ids!(t_ruler), st.cad_tool == CadTool::MeasureRuler);
-        self.set_seg(cx, ids!(dz_base), st.die_z == 0);
-        self.set_seg(cx, ids!(dz_0), st.die_z == 1);
-        self.set_seg(cx, ids!(dz_1), st.die_z == 2);
-        self.set_seg(cx, ids!(dz_2), st.die_z == 3);
-        self.set_seg(cx, ids!(dz_3), st.die_z == 4);
-        self.set_seg(cx, ids!(dz_4), st.die_z == 5);
-        self.set_seg(cx, ids!(dz_5), st.die_z == top_btn_z);
-        self.set_seg(cx, ids!(ov_therm), st.overlay == FieldOverlay::Thermal);
-        self.set_seg(cx, ids!(ov_ir), st.overlay == FieldOverlay::IrDrop);
-        self.set_seg(cx, ids!(ov_ber), st.overlay == FieldOverlay::BerUep);
-        self.set_seg(cx, ids!(ov_bow), st.overlay == FieldOverlay::Warpage);
-
-        // Bottom Instrument Dock + Dockable Mixed-Signal Scope + Draggable Horizontal Splitter
-        // Remembers independent heights (`scope_dock_h` vs `drawer_h`) and stays open smoothly on Verify tab clicks!
-        let show_drawer = ((!is_verify || st.drawer_open) && !codex_max && !canvas_pane_max) || scope_max || drawer_max;
+        // On-Demand Bottom Instrument Dock (0px when closed for maximum canvas height!)
+        let show_drawer = !zen && !codex_max && (st.drawer_open || drawer_max || scope_max);
         let drawer_slot = self.ui.resizable_slot(cx, ids!(bottom_drawer_slot));
         drawer_slot.set_slot_visible(cx, show_drawer);
         self.ui
             .drag_splitter(cx, ids!(split_drawer))
-            .set_splitter_visible(cx, show_drawer && st.drawer_open && !drawer_max && !scope_max);
+            .set_splitter_visible(cx, show_drawer && !drawer_max && !scope_max);
         self.ui
             .view(cx, ids!(scope_dock_wrap))
             .set_visible(cx, show_drawer && scope_dock_active);
         if show_drawer {
             if drawer_max || scope_max {
                 drawer_slot.set_slot_fill(cx);
-            } else if st.drawer_open {
+            } else {
                 let h = if scope_dock_active {
                     st.scope_dock_h.clamp(180.0, 580.0)
                 } else {
                     st.layout.drawer_h.clamp(110.0, 480.0)
                 };
                 drawer_slot.set_slot_height(cx, h);
-            } else {
-                drawer_slot.set_slot_height(cx, 28.0);
             }
             self.ui.bottom_drawer(cx, ids!(bottom_drawer)).sync_state(cx, &st);
             if scope_dock_active {
@@ -2008,9 +2187,9 @@ impl App {
             }
         }
 
-        // Right vs Bottom Push-Docked Codex Agent Pane + Draggable Splitters
-        let show_right = st.agent_open && st.dock_mode == DockMode::Right;
-        let show_bot = st.agent_open && st.dock_mode == DockMode::Bottom;
+        // Right vs Bottom Push-Docked Codex Agent Pane + Draggable Splitters (hidden in Zen!)
+        let show_right = !zen && st.agent_open && st.dock_mode == DockMode::Right;
+        let show_bot = !zen && st.agent_open && st.dock_mode == DockMode::Bottom;
         let right_slot = self.ui.resizable_slot(cx, ids!(right_agent_slot));
         let bot_slot = self.ui.resizable_slot(cx, ids!(bottom_agent_slot));
 
@@ -2052,19 +2231,25 @@ impl App {
             .approval_modal(cx, ids!(approval_modal))
             .sync_pending(cx, st.pending_approval.as_ref(), theme, lang);
 
-        // Bottom Status Bar (live hover hint takes priority over persistent status banner!)
+        // Bottom Status Bar (live hover hint + quick bottom-dock pills!)
         let sl_txt = st.hover_hint.as_deref().unwrap_or(&st.status_banner);
         self.ui.label(cx, ids!(status_left)).set_text(cx, sl_txt);
+        self.ui.button(cx, ids!(sb_tc)).set_visible(cx, !zen);
+        self.ui.button(cx, ids!(sb_gates)).set_visible(cx, !zen);
+        self.ui.button(cx, ids!(sb_solv)).set_visible(cx, !zen);
+        self.set_seg(cx, ids!(sb_tc), st.drawer_open && st.drawer_tab == DrawerTab::TimeCursor40L);
+        self.set_seg(cx, ids!(sb_gates), st.drawer_open && st.drawer_tab == DrawerTab::Constraints8);
+        self.set_seg(cx, ids!(sb_solv), st.drawer_open && st.drawer_tab == DrawerTab::SolversTier012);
         let sr = if st.offline_mode {
-            tr(lang, "Codex: Offline EDA Mode (Standalone Tier-0/1/2)", "Codex: 离线 EDA 模式 (独立 Tier-0/1/2)").into()
+            tr(lang, "Codex: Offline EDA", "Codex: 离线 EDA").into()
         } else if st.codex_qual.authenticated {
             format!(
-                "{}: {} ({} · mcp:18 · 0600 sock)",
-                tr(lang, "Codex Local", "本地 Codex"),
+                "{}: {} ({} · mcp:18)",
+                tr(lang, "Codex", "本地 Codex"),
                 st.codex_qual.version, st.codex_qual.selected_model
             )
         } else {
-            tr(lang, "Codex Local: probing / setup required (⚙)", "本地 Codex: 探测中 / 需配置 (⚙)").into()
+            tr(lang, "Codex: probing (⚙)", "Codex: 探测中 (⚙)").into()
         };
         self.ui.label(cx, ids!(status_right)).set_text(cx, &sr);
 
@@ -2076,54 +2261,42 @@ impl App {
         let Some(path) = &self.snapshot_path else { return };
         let Some(st) = &self.state else { return };
         let mut controls = BTreeMap::new();
-        let entries: [(&str, &[LiveId]); 55] = [
-            ("btn_project", ids!(btn_project)),
-            ("btn_model", ids!(btn_model)),
-            ("btn_profile", ids!(btn_profile)),
-            ("btn_config", ids!(btn_config)),
-            ("btn_save", ids!(btn_save)),
-            ("btn_undo", ids!(btn_undo)),
-            ("btn_redo", ids!(btn_redo)),
-            ("tab_explore", ids!(tab_explore)),
-            ("tab_physical", ids!(tab_physical)),
-            ("tab_verify", ids!(tab_verify)),
-            ("btn_scope", ids!(btn_scope)),
-            ("btn_cmdk", ids!(btn_cmdk)),
-            ("btn_codex", ids!(btn_codex)),
-            ("btn_lang", ids!(btn_lang)),
-            ("btn_theme", ids!(btn_theme)),
-            ("btn_help", ids!(btn_help)),
-            ("btn_setup", ids!(btn_setup)),
-            ("btn_restore_max", ids!(btn_restore_max)),
+        let entries: [(&str, &[LiveId]); 47] = [
+            ("proofbar", ids!(proofbar)),
+            ("left_rail", ids!(left_rail)),
+            ("right_rail", ids!(right_rail)),
+            ("doc_tab_bar", ids!(doc_tab_bar)),
+            ("statusbar", ids!(statusbar)),
             ("g_cap", ids!(g_cap)),
             ("g_5fps", ids!(g_5fps)),
+            ("g_ttft", ids!(g_ttft)),
             ("g_ecc", ids!(g_ecc)),
             ("g_dt", ids!(g_dt)),
             ("g_ir", ids!(g_ir)),
             ("g_bow", ids!(g_bow)),
             ("g_bom", ids!(g_bom)),
-            ("vm_2d", ids!(vm_2d)),
-            ("vm_25d", ids!(vm_25d)),
-            ("vm_3d", ids!(vm_3d)),
-            ("t_probe", ids!(t_probe)),
-            ("t_pan", ids!(t_pan)),
-            ("t_box", ids!(t_box)),
-            ("t_ruler", ids!(t_ruler)),
-            ("t_fit", ids!(t_fit)),
-            ("dz_base", ids!(dz_base)),
-            ("dz_0", ids!(dz_0)),
-            ("dz_2", ids!(dz_2)),
-            ("dz_4", ids!(dz_4)),
-            ("dz_5", ids!(dz_5)),
-            ("zs_inc", ids!(zs_inc)),
-            ("ov_therm", ids!(ov_therm)),
-            ("ov_ir", ids!(ov_ir)),
-            ("ov_ber", ids!(ov_ber)),
-            ("ov_bow", ids!(ov_bow)),
-            ("zm_out", ids!(zm_out)),
-            ("zm_in", ids!(zm_in)),
-            ("btn_run_tier1", ids!(btn_run_tier1)),
-            ("btn_export_tier2", ids!(btn_export_tier2)),
+            ("r_l_tree", ids!(r_l_tree)),
+            ("r_l_gates", ids!(r_l_gates)),
+            ("r_l_diff", ids!(r_l_diff)),
+            ("r_l_cfg", ids!(r_l_cfg)),
+            ("r_r_ai", ids!(r_r_ai)),
+            ("r_r_diag", ids!(r_r_diag)),
+            ("r_r_wave", ids!(r_r_wave)),
+            ("dt_twin", ids!(dt_twin)),
+            ("dt_pareto", ids!(dt_pareto)),
+            ("dt_spice", ids!(dt_spice)),
+            ("dt_pdn", ids!(dt_pdn)),
+            ("dt_ber", ids!(dt_ber)),
+            ("dt_scope", ids!(dt_scope)),
+            ("dt_signoff", ids!(dt_signoff)),
+            ("btn_restore_max", ids!(btn_restore_max)),
+            ("btn_pair_tab", ids!(btn_pair_tab)),
+            ("btn_split_dir", ids!(btn_split_dir)),
+            ("vl_focus", ids!(vl_focus)),
+            ("vl_2up", ids!(vl_2up)),
+            ("vl_4up", ids!(vl_4up)),
+            ("vl_zen", ids!(vl_zen)),
+            ("btn_exit_zen", ids!(btn_exit_zen)),
             ("btn_scope_run", ids!(btn_scope_run)),
             ("btn_scope_open", ids!(btn_scope_open)),
             ("sc_f_err", ids!(sc_f_err)),
@@ -2131,7 +2304,11 @@ impl App {
             ("sc_next_edge", ids!(sc_next_edge)),
             ("sc_zm_in", ids!(sc_zm_in)),
             ("sc_fit", ids!(sc_fit)),
+            ("sb_tc", ids!(sb_tc)),
+            ("sb_gates", ids!(sb_gates)),
+            ("sb_solv", ids!(sb_solv)),
             ("eda_canvas", ids!(eda_canvas)),
+            ("shell_col", ids!(shell_col)),
         ];
         for (name, id) in entries {
             let w = self.ui.widget(cx, id);
@@ -2143,6 +2320,9 @@ impl App {
                 },
             );
         }
+        // Ribbon Bar controls (including right-most sentinel buttons on all 5 tabs for automated 1280x800 check!)
+        self.ui.ribbon_bar(cx, ids!(ribbon_bar)).collect_rects(cx, &mut controls);
+
         // Draggable outer splitters
         for (name, id) in [
             ("split_insp", ids!(split_insp)),
@@ -2189,7 +2369,7 @@ impl App {
         // Sub-widget interactive hit rects (Parameter Tree, Main Canvas, Docked Scope Canvas, Drawer, Workspace Modal)
         self.ui.param_tree(cx, ids!(param_tree)).collect_rects(cx, &mut controls);
         self.ui.eda_canvas(cx, ids!(eda_canvas)).collect_rects(&mut controls);
-        if st.is_scope_visible() {
+        if st.drawer_open && st.drawer_tab == DrawerTab::ScopeVcd {
             self.ui.eda_canvas(cx, ids!(scope_canvas)).collect_rects(&mut controls);
         }
         self.ui.bottom_drawer(cx, ids!(bottom_drawer)).collect_rects(&mut controls);
@@ -2201,6 +2381,14 @@ impl App {
             model_id: st.params.model.id.clone(),
             dirty: st.dirty,
             perspective: st.perspective.label().into(),
+            ribbon_tab: st.ribbon_tab.code().into(),
+            ribbon_collapsed: st.layout.ribbon_collapsed,
+            doc_tab: st.doc_tab.code().into(),
+            secondary_doc_tab: st.secondary_doc_tab.code().into(),
+            viewport_layout: st.viewport_layout.code().into(),
+            inspector_open: st.inspector_open,
+            agent_open: st.agent_open,
+            drawer_open: st.drawer_open,
             view_mode: st.view_mode.code().into(),
             overlay: st.overlay.label().into(),
             branch: st.active_branch.clone(),
@@ -2335,34 +2523,489 @@ impl MatchEvent for App {
             SplitterAction::None => {}
         }
 
-        // ── 1. Top Bar Workspace / Model / Profile / Undo / Navigation ──
-        if self.ui.button(cx, ids!(btn_project)).clicked(actions) {
+        // ── 1. V5.0 Office / AEDT Fluent Ribbon Bar Actions ──
+        match self.ui.ribbon_bar(cx, ids!(ribbon_bar)).action(actions) {
+            RibbonAction::None => {}
+            RibbonAction::SelectRibbonTab(rt) => {
+                if let Some(st) = self.state.as_mut() {
+                    // Strictly decoupled from Document Tabs! Clicking Ribbon tab expands body & switches tools ONLY.
+                    if st.layout.ribbon_collapsed {
+                        st.layout.ribbon_collapsed = false;
+                    }
+                    st.ribbon_tab = rt;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ToggleCollapse => {
+                if let Some(st) = self.state.as_mut() {
+                    st.layout.ribbon_collapsed = !st.layout.ribbon_collapsed;
+                    st.dirty = true;
+                    st.status_banner = if st.layout.ribbon_collapsed {
+                        tr(st.layout.lang, "Collapsed Ribbon (+64px viewport height · click any tab to expand)", "已收起功能区（+64px 画布高度 · 点击任意标签可展开）").into()
+                    } else {
+                        tr(st.layout.lang, "Expanded Contextual Command Ribbon", "已展开上下文命令功能区").into()
+                    };
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::SaveProject => {
+                self.save_current_workspace(cx, None);
+                return;
+            }
+            RibbonAction::Undo => {
+                self.do_undo(cx);
+                return;
+            }
+            RibbonAction::Redo => {
+                self.do_redo(cx);
+                return;
+            }
+            RibbonAction::OpenProjects => {
+                if let Some(st) = self.state.as_mut() {
+                    st.available_projects = Self::named_paths(list_workspace_files(&st.projects_dir));
+                    st.workspace_modal_tab = 0;
+                    st.workspace_modal_open = true;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::OpenModels => {
+                if let Some(st) = self.state.as_mut() {
+                    st.available_model_files = Self::named_paths(list_model_files(&st.projects_dir));
+                    st.workspace_modal_tab = 1;
+                    st.workspace_modal_open = true;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::OpenProfiles => {
+                if let Some(st) = self.state.as_mut() {
+                    st.workspace_modal_tab = 2;
+                    st.workspace_modal_open = true;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::OpenConfig => {
+                if let Some(st) = self.state.as_mut() {
+                    st.available_config_files = Self::named_paths(list_config_files(&st.projects_dir));
+                    st.config_modal_feedback = None;
+                    st.workspace_modal_tab = 3;
+                    st.workspace_modal_open = true;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::SetQuant(q) => {
+                self.push_undo_snapshot(&format!("Quant {}", q.code()));
+                if let Some(st) = self.state.as_mut() { st.params.quant = q; }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::SetStackLayers(h) => {
+                self.push_undo_snapshot(&format!("Stack {h}H"));
+                if let Some(st) = self.state.as_mut() {
+                    match h {
+                        3 => { st.params.stack = StackHeight::H3; st.params.stack_layers_override = None; }
+                        4 => { st.params.stack = StackHeight::H4; st.params.stack_layers_override = None; }
+                        6 => { st.params.stack = StackHeight::H6; st.params.stack_layers_override = None; }
+                        other => { st.params.stack_layers_override = Some(other as u32); }
+                    }
+                }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::SetBeol(b) => {
+                self.push_undo_snapshot(&format!("BEOL {}", b.code()));
+                if let Some(st) = self.state.as_mut() { st.params.beol = b; }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::SetLogicNode(node) => {
+                self.push_undo_snapshot(&format!("Base Logic {}", node.code()));
+                if let Some(st) = self.state.as_mut() { st.params.logic_node = node; }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::SetViaOnly(v) => {
+                self.push_undo_snapshot(if v { "Via-Only Mask" } else { "Multi-Metal Mask" });
+                if let Some(st) = self.state.as_mut() { st.params.via_only_rom = v; }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::SetCorner(c) => {
+                self.push_undo_snapshot(&format!("Corner {}", c.code()));
+                if let Some(st) = self.state.as_mut() {
+                    st.params.corner = c;
+                    st.params.t_sink_override_c = None;
+                    st.params.vdd_override_v = None;
+                }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::LoadBaselineV1 => {
+                self.push_undo_snapshot("Load V1-6H");
+                if let Some(st) = self.state.as_mut() {
+                    let m = st.params.model.clone();
+                    st.active_branch = "v1-6h".into();
+                    st.params = DesignParams::baseline_v1_6h();
+                    st.params.model = m;
+                }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::LoadRecommendedCand01 => {
+                self.push_undo_snapshot("Load cand-01");
+                if let Some(st) = self.state.as_mut() {
+                    let m = st.params.model.clone();
+                    st.active_branch = "cand-01".into();
+                    st.params = DesignParams::candidate_v2_4h();
+                    st.params.model = m;
+                }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::RunParetoSweep => {
+                if let Some(st) = self.state.as_mut() {
+                    st.doc_tab = DocTab::ParetoDse;
+                    st.perspective = Perspective::Explore;
+                    st.maximized_pane = None;
+                    st.status_banner = format!(
+                        "Ran Pareto DSE Sweep ({} vs {})",
+                        st.sweep_config.y_axis.short(),
+                        st.sweep_config.x_axis.short()
+                    );
+                }
+                self.recompute_after_param_change(cx, true, false);
+                return;
+            }
+            RibbonAction::CycleSweepX => {
+                if let Some(st) = self.state.as_mut() {
+                    let mut nx = next_pareto_axis(st.sweep_config.x_axis);
+                    if nx == st.sweep_config.y_axis { nx = next_pareto_axis(nx); }
+                    st.sweep_config.x_axis = nx;
+                }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::CycleSweepY => {
+                if let Some(st) = self.state.as_mut() {
+                    let mut ny = next_pareto_axis(st.sweep_config.y_axis);
+                    if ny == st.sweep_config.x_axis { ny = next_pareto_axis(ny); }
+                    st.sweep_config.y_axis = ny;
+                }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::SetContext(c) => {
+                self.push_undo_snapshot(&format!("Context {}", c.code()));
+                if let Some(st) = self.state.as_mut() { st.params.context = c; }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::ToggleMtp => {
+                self.push_undo_snapshot("Toggle MTP");
+                if let Some(st) = self.state.as_mut() { st.params.mtp_enabled = !st.params.mtp_enabled; }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::ApplyMemoryPreset { rom_pct, sdram_pct, ssd_pct } => {
+                self.push_undo_snapshot(&format!("Mem {rom_pct:.0}/{sdram_pct:.0}/{ssd_pct:.0}"));
+                if let Some(st) = self.state.as_mut() {
+                    st.params.memory.rom_weight_pct = rom_pct;
+                    st.params.memory.sdram_weight_pct = sdram_pct;
+                    st.params.memory.ssd_weight_pct = ssd_pct;
+                }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::SetSramMb(mb) => {
+                self.push_undo_snapshot(&format!("SRAM {mb}MiB"));
+                if let Some(st) = self.state.as_mut() { st.params.memory.sram_mb = mb; }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::SetVolume(units) => {
+                self.push_undo_snapshot(&format!("Volume {units}"));
+                if let Some(st) = self.state.as_mut() {
+                    st.params.volume = match units {
+                        1_000 => VolumeTier::V1K,
+                        10_000 => VolumeTier::V10K,
+                        50_000 => VolumeTier::V50K,
+                        _ => VolumeTier::V100K,
+                    };
+                    st.params.volume_override = None;
+                }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::SetBonding(b) => {
+                self.push_undo_snapshot(&format!("Bonding {}", b.code()));
+                if let Some(st) = self.state.as_mut() { st.params.bonding = b; }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::OpenDocTab(dt) => {
+                self.open_doc_tab(cx, dt);
+                return;
+            }
+            RibbonAction::ToggleLeftInspector => {
+                if let Some(st) = self.state.as_mut() { st.inspector_open = !st.inspector_open; }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::SetViewMode(vm) => {
+                if let Some(st) = self.state.as_mut() {
+                    st.view_mode = vm;
+                    if st.doc_tab != DocTab::PhysicalTwin
+                        && !(st.viewport_layout == ViewportLayout::Split2Up && st.secondary_doc_tab == DocTab::PhysicalTwin)
+                    {
+                        st.doc_tab = DocTab::PhysicalTwin;
+                        st.perspective = Perspective::Physical;
+                    }
+                    st.maximized_pane = None;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::SetCadTool(t) => {
+                if let Some(st) = self.state.as_mut() {
+                    st.view_mode = ViewMode::Floorplan2D;
+                    st.cad_tool = t;
+                    if st.doc_tab != DocTab::PhysicalTwin {
+                        st.doc_tab = DocTab::PhysicalTwin;
+                    }
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::Fit2DView => {
+                if let Some(st) = self.state.as_mut() {
+                    st.zoom = 1.0;
+                    st.pan_2d = (0.0, 0.0);
+                    st.ruler_pts = None;
+                    st.status_banner = tr(st.layout.lang, "Camera Fit-to-View (1.0× centered)", "视口已一键居中适配 (1.0×)").into();
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ZoomIn => {
+                if let Some(st) = self.state.as_mut() {
+                    let hi = if st.view_mode == ViewMode::Floorplan2D { 20.0 } else { 4.0 };
+                    st.zoom = (st.zoom * 1.35).clamp(0.5, hi);
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ZoomOut => {
+                if let Some(st) = self.state.as_mut() {
+                    let hi = if st.view_mode == ViewMode::Floorplan2D { 20.0 } else { 4.0 };
+                    st.zoom = (st.zoom / 1.35).clamp(0.5, hi);
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::FocusHotspot => {
+                if let Some(st) = self.state.as_mut() {
+                    st.doc_tab = DocTab::PhysicalTwin;
+                    st.view_mode = ViewMode::Floorplan2D;
+                    st.overlay = FieldOverlay::Thermal;
+                    st.die_z = 0;
+                    st.probe_cell = (st.sol.thermal.peak_cell.0, st.sol.thermal.peak_cell.1);
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::SetDieZ(z) => {
+                if let Some(st) = self.state.as_mut() {
+                    let h = st.params.effective_stack_layers();
+                    st.die_z = if z == 6 && h > 6 { h } else { z.min(h) };
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ZSpreadDec => {
+                if let Some(st) = self.state.as_mut() {
+                    st.view_mode = ViewMode::Exploded25D;
+                    st.z_spread = (st.z_spread - 0.5).clamp(1.0, 4.0);
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ZSpreadInc => {
+                if let Some(st) = self.state.as_mut() {
+                    st.view_mode = ViewMode::Exploded25D;
+                    st.z_spread = (st.z_spread + 0.5).clamp(1.0, 4.0);
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::SetOverlay(ov) => {
+                if let Some(st) = self.state.as_mut() { st.overlay = ov; }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::SetTsv(t) => {
+                self.push_undo_snapshot(&format!("TSV {}", t.code()));
+                if let Some(st) = self.state.as_mut() { st.params.tsv = t; }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::ToggleUep => {
+                self.push_undo_snapshot("Toggle UEP");
+                if let Some(st) = self.state.as_mut() {
+                    st.params.uep = if st.params.uep == UepPlacement::CoolSramPerimeter {
+                        UepPlacement::OverMacCore
+                    } else {
+                        UepPlacement::CoolSramPerimeter
+                    };
+                }
+                self.recompute_after_param_change(cx, false, true);
+                return;
+            }
+            RibbonAction::Open2UpScopeCoDebug => {
+                self.open_2up_scope_codebug(cx);
+                return;
+            }
+            RibbonAction::OpenBottomDrawerTab(tab) => {
+                if let Some(st) = self.state.as_mut() {
+                    if st.drawer_open && st.drawer_tab == tab {
+                        st.drawer_open = false;
+                    } else {
+                        st.drawer_open = true;
+                        st.drawer_tab = tab;
+                        if tab == DrawerTab::ScopeVcd {
+                            Self::ensure_scope_loaded(st);
+                        }
+                    }
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::RunTier1Verify => {
+                self.launch_tier1_async(cx);
+                return;
+            }
+            RibbonAction::SetEcc(e) => {
+                self.push_undo_snapshot(&format!("ECC {}", e.code()));
+                if let Some(st) = self.state.as_mut() { st.params.ecc = e; }
+                self.recompute_after_param_change(cx, true, true);
+                return;
+            }
+            RibbonAction::ExportTier2Pack => {
+                self.request_gated_tool(cx, "rom_export_tier2_signoff");
+                return;
+            }
+            RibbonAction::RunScopeSim => {
+                self.run_scope_sim_now(cx);
+                return;
+            }
+            RibbonAction::OpenVcdDialog => {
+                self.open_vcd_file_picker(cx);
+                return;
+            }
+            RibbonAction::SetViewportLayout(vl) => {
+                self.set_viewport_layout(cx, vl);
+                return;
+            }
+            RibbonAction::ToggleCodexPane => {
+                if let Some(st) = self.state.as_mut() {
+                    st.agent_open = !st.agent_open;
+                    if !st.agent_open && st.maximized_pane == Some(PaneId::CodexPane) {
+                        st.maximized_pane = None;
+                    }
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ToggleBottomDrawer => {
+                if let Some(st) = self.state.as_mut() { st.drawer_open = !st.drawer_open; }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ToggleProofStrip => {
+                if let Some(st) = self.state.as_mut() {
+                    st.layout.proof_strip_visible = !st.layout.proof_strip_visible;
+                    st.dirty = true;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ToggleLang => {
+                self.toggle_ui_lang(cx);
+                return;
+            }
+            RibbonAction::ToggleTheme => {
+                self.toggle_ui_theme(cx);
+                return;
+            }
+            RibbonAction::OpenCmdK => {
+                if let Some(st) = self.state.as_mut() { st.cmdk_open = !st.cmdk_open; }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::OpenHelp => {
+                if let Some(st) = self.state.as_mut() {
+                    st.help_modal_open = !st.help_modal_open;
+                    st.hover_hint = None;
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::OpenSetup => {
+                if let Some(st) = self.state.as_mut() { st.onboarding_open = true; }
+                self.sync_ui(cx);
+                return;
+            }
+            RibbonAction::ResetLayout => {
+                if let Some(st) = self.state.as_mut() {
+                    st.layout.ribbon_collapsed = false;
+                    st.layout.proof_strip_visible = true;
+                    st.viewport_layout = ViewportLayout::Focus1Up;
+                    st.doc_tab = DocTab::PhysicalTwin;
+                    st.inspector_open = false;
+                    st.agent_open = false;
+                    st.drawer_open = false;
+                    st.maximized_pane = None;
+                    st.status_banner = tr(st.layout.lang, "Reset to Canvas-First 1-Up Focus Workbench", "已重置为画布优先 1-Up 专注工作台").into();
+                }
+                self.sync_ui(cx);
+                return;
+            }
+        }
+
+        // ── 1a. Left & Right 44px Collapsible Edge Tool Rails ──
+        if self.ui.button(cx, ids!(r_l_tree)).clicked(actions) {
+            if let Some(st) = self.state.as_mut() { st.inspector_open = !st.inspector_open; }
+            self.sync_ui(cx);
+            return;
+        }
+        if self.ui.button(cx, ids!(r_l_gates)).clicked(actions) {
             if let Some(st) = self.state.as_mut() {
-                st.available_projects = Self::named_paths(list_workspace_files(&st.projects_dir));
-                st.workspace_modal_tab = 0;
-                st.workspace_modal_open = true;
+                if st.drawer_open && st.drawer_tab == DrawerTab::Constraints8 {
+                    st.drawer_open = false;
+                } else {
+                    st.drawer_open = true;
+                    st.drawer_tab = DrawerTab::Constraints8;
+                }
             }
             self.sync_ui(cx);
             return;
         }
-        if self.ui.button(cx, ids!(btn_model)).clicked(actions) {
+        if self.ui.button(cx, ids!(r_l_diff)).clicked(actions) {
             if let Some(st) = self.state.as_mut() {
-                st.available_model_files = Self::named_paths(list_model_files(&st.projects_dir));
-                st.workspace_modal_tab = 1;
-                st.workspace_modal_open = true;
+                st.maximized_pane = if st.maximized_pane == Some(PaneId::DiffMatrix) {
+                    None
+                } else {
+                    Some(PaneId::DiffMatrix)
+                };
             }
             self.sync_ui(cx);
             return;
         }
-        if self.ui.button(cx, ids!(btn_profile)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() {
-                st.workspace_modal_tab = 2;
-                st.workspace_modal_open = true;
-            }
-            self.sync_ui(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_config)).clicked(actions) {
+        if self.ui.button(cx, ids!(r_l_cfg)).clicked(actions) {
             if let Some(st) = self.state.as_mut() {
                 st.available_config_files = Self::named_paths(list_config_files(&st.projects_dir));
                 st.config_modal_feedback = None;
@@ -2372,74 +3015,7 @@ impl MatchEvent for App {
             self.sync_ui(cx);
             return;
         }
-        if self.ui.button(cx, ids!(btn_save)).clicked(actions) {
-            self.save_current_workspace(cx, None);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_undo)).clicked(actions) {
-            self.do_undo(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_redo)).clicked(actions) {
-            self.do_redo(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_restore_max)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() { st.maximized_pane = None; }
-            self.sync_ui(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(tab_explore)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() {
-                st.perspective = Perspective::Explore;
-                st.maximized_pane = None;
-                st.view_mode = ViewMode::Cutaway3D;
-                if st.drawer_tab != DrawerTab::ScopeVcd {
-                    st.drawer_tab = DrawerTab::Constraints8;
-                }
-            }
-            self.sync_ui(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(tab_physical)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() {
-                st.perspective = Perspective::Physical;
-                st.maximized_pane = None;
-                st.view_mode = ViewMode::Floorplan2D;
-                if st.drawer_tab != DrawerTab::ScopeVcd {
-                    st.drawer_tab = DrawerTab::TimeCursor40L;
-                }
-            }
-            self.sync_ui(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(tab_verify)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() {
-                st.perspective = Perspective::Verify;
-                st.maximized_pane = None;
-                // Keep Scope docked if open, otherwise give Verify 3 full height cleanly!
-                if st.drawer_tab != DrawerTab::ScopeVcd {
-                    st.drawer_open = false;
-                }
-            }
-            self.sync_ui(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_scope)).clicked(actions) {
-            self.toggle_scope_tool(cx, false);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_cmdk)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() { st.cmdk_open = !st.cmdk_open; }
-            self.sync_ui(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_tier_pill)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() { st.perspective = Perspective::Verify; st.maximized_pane = None; }
-            self.sync_ui(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_codex)).clicked(actions) {
+        if self.ui.button(cx, ids!(r_r_ai)).clicked(actions) {
             if let Some(st) = self.state.as_mut() {
                 st.agent_open = !st.agent_open;
                 if !st.agent_open && st.maximized_pane == Some(PaneId::CodexPane) {
@@ -2449,34 +3025,117 @@ impl MatchEvent for App {
             self.sync_ui(cx);
             return;
         }
-        if self.ui.button(cx, ids!(btn_lang)).clicked(actions) {
-            self.toggle_ui_lang(cx);
+        if self.ui.button(cx, ids!(r_r_diag)).clicked(actions) {
+            let has_fail = self.state.as_ref().map(|s| s.sol.pass_count < 8).unwrap_or(false);
+            if has_fail {
+                let prompt = self
+                    .state
+                    .as_ref()
+                    .map(|st| build_diagnose_fix_prompt(st.layout.lang, &st.params, &st.sol))
+                    .unwrap_or_default();
+                if let Some(st) = self.state.as_mut() {
+                    st.agent_open = true;
+                }
+                if !prompt.is_empty() {
+                    self.send_codex_prompt(cx, prompt);
+                } else {
+                    self.sync_ui(cx);
+                }
+            } else {
+                if let Some(st) = self.state.as_mut() {
+                    st.drawer_open = !(st.drawer_open && st.drawer_tab == DrawerTab::Constraints8);
+                    st.drawer_tab = DrawerTab::Constraints8;
+                }
+                self.sync_ui(cx);
+            }
             return;
         }
-        if self.ui.button(cx, ids!(btn_theme)).clicked(actions) {
-            self.toggle_ui_theme(cx);
+        if self.ui.button(cx, ids!(r_r_wave)).clicked(actions) {
+            self.open_2up_scope_codebug(cx);
             return;
         }
-        if self.ui.button(cx, ids!(btn_help)).clicked(actions) {
+
+        // ── 1b. Document Tab Bar + 1-Up / 2-Up / 4-Up / Zen Switcher + Status Dock Launchers ──
+        for (bid, dt) in [
+            (ids!(dt_twin), DocTab::PhysicalTwin),
+            (ids!(dt_pareto), DocTab::ParetoDse),
+            (ids!(dt_spice), DocTab::SpiceBitline),
+            (ids!(dt_pdn), DocTab::PdnWarpage),
+            (ids!(dt_ber), DocTab::BerEcc),
+            (ids!(dt_scope), DocTab::MixedScope),
+            (ids!(dt_signoff), DocTab::SignoffPack),
+        ] {
+            if self.ui.button(cx, bid).clicked(actions) {
+                self.open_doc_tab(cx, dt);
+                return;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_restore_max)).clicked(actions) {
+            if let Some(st) = self.state.as_mut() { st.maximized_pane = None; }
+            self.sync_ui(cx);
+            return;
+        }
+        if self.ui.button(cx, ids!(btn_pair_tab)).clicked(actions) {
             if let Some(st) = self.state.as_mut() {
-                st.help_modal_open = !st.help_modal_open;
-                st.hover_hint = None;
+                st.secondary_doc_tab = DocTab::next_pair_excluding(st.doc_tab, st.secondary_doc_tab);
+                st.layout.secondary_doc_tab = st.secondary_doc_tab.code().into();
+                if st.secondary_doc_tab == DocTab::MixedScope {
+                    Self::ensure_scope_loaded(st);
+                } else if st.secondary_doc_tab == DocTab::SignoffPack {
+                    Self::refresh_signoff_preview(st, false);
+                }
             }
             self.sync_ui(cx);
             return;
         }
-        if self.ui.button(cx, ids!(btn_setup)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() { st.onboarding_open = true; }
+        if self.ui.button(cx, ids!(btn_split_dir)).clicked(actions) {
+            if let Some(st) = self.state.as_mut() {
+                st.layout.split_2up_vertical = !st.layout.split_2up_vertical;
+                st.dirty = true;
+            }
             self.sync_ui(cx);
             return;
         }
-        if self.ui.button(cx, ids!(btn_show_insp)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() { st.inspector_open = true; }
-            self.sync_ui(cx);
+        if self.ui.button(cx, ids!(vl_focus)).clicked(actions) {
+            self.set_viewport_layout(cx, ViewportLayout::Focus1Up);
             return;
+        }
+        if self.ui.button(cx, ids!(vl_2up)).clicked(actions) {
+            self.set_viewport_layout(cx, ViewportLayout::Split2Up);
+            return;
+        }
+        if self.ui.button(cx, ids!(vl_4up)).clicked(actions) {
+            self.set_viewport_layout(cx, ViewportLayout::Overview4Up);
+            return;
+        }
+        if self.ui.button(cx, ids!(vl_zen)).clicked(actions) {
+            self.set_viewport_layout(cx, ViewportLayout::Zen);
+            return;
+        }
+        if self.ui.button(cx, ids!(btn_exit_zen)).clicked(actions) {
+            self.set_viewport_layout(cx, ViewportLayout::Focus1Up);
+            return;
+        }
+        for (bid, tab) in [
+            (ids!(sb_tc), DrawerTab::TimeCursor40L),
+            (ids!(sb_gates), DrawerTab::Constraints8),
+            (ids!(sb_solv), DrawerTab::SolversTier012),
+        ] {
+            if self.ui.button(cx, bid).clicked(actions) {
+                if let Some(st) = self.state.as_mut() {
+                    if st.drawer_open && st.drawer_tab == tab {
+                        st.drawer_open = false;
+                    } else {
+                        st.drawer_open = true;
+                        st.drawer_tab = tab;
+                    }
+                }
+                self.sync_ui(cx);
+                return;
+            }
         }
 
-        // ── 1b. All 8 Proof Strip GateChips Wired for Bidirectional Cross-Probing (P1-02 / G4.2)! ──
+        // ── 1c. All 8 Proof Strip GateChips Wired for Bidirectional Cross-Probing (P1-02 / G4.2)! ──
         let gate_btns = [
             (ids!(g_cap), 1u8), (ids!(g_5fps), 2), (ids!(g_ttft), 3), (ids!(g_ecc), 4),
             (ids!(g_dt), 5), (ids!(g_ir), 6), (ids!(g_bow), 7), (ids!(g_bom), 8),
@@ -2824,149 +3483,13 @@ impl MatchEvent for App {
             }
         }
 
-        // ── 3. Context CAD & Verify Toolbar ──
-        if let Some(st) = self.state.as_mut() {
-            let mut ui_dirty = false;
-            if self.ui.button(cx, ids!(vm_2d)).clicked(actions) { st.view_mode = ViewMode::Floorplan2D; ui_dirty = true; }
-            if self.ui.button(cx, ids!(vm_25d)).clicked(actions) { st.view_mode = ViewMode::Exploded25D; ui_dirty = true; }
-            if self.ui.button(cx, ids!(vm_3d)).clicked(actions) { st.view_mode = ViewMode::Cutaway3D; ui_dirty = true; }
-            if self.ui.button(cx, ids!(t_probe)).clicked(actions) { st.cad_tool = CadTool::Probe; ui_dirty = true; }
-            if self.ui.button(cx, ids!(t_pan)).clicked(actions) { st.cad_tool = CadTool::Pan; ui_dirty = true; }
-            if self.ui.button(cx, ids!(t_box)).clicked(actions) { st.cad_tool = CadTool::BoxZoom; ui_dirty = true; }
-            if self.ui.button(cx, ids!(t_ruler)).clicked(actions) {
-                st.cad_tool = if st.cad_tool == CadTool::MeasureRuler { CadTool::Probe } else { CadTool::MeasureRuler };
-                ui_dirty = true;
-            }
-            if self.ui.button(cx, ids!(t_fit)).clicked(actions) {
-                st.zoom = 1.0;
-                st.pan_2d = (0.0, 0.0);
-                st.ruler_pts = None;
-                st.status_banner = "2D Camera Fit-to-View (1.0× centered)".into();
-                ui_dirty = true;
-            }
-            if self.ui.button(cx, ids!(dz_base)).clicked(actions) { st.die_z = 0; ui_dirty = true; }
-            if self.ui.button(cx, ids!(dz_0)).clicked(actions) { st.die_z = 1.min(st.params.effective_stack_layers()); ui_dirty = true; }
-            if self.ui.button(cx, ids!(dz_1)).clicked(actions) { st.die_z = 2.min(st.params.effective_stack_layers()); ui_dirty = true; }
-            if self.ui.button(cx, ids!(dz_2)).clicked(actions) { st.die_z = 3.min(st.params.effective_stack_layers()); ui_dirty = true; }
-            if self.ui.button(cx, ids!(dz_3)).clicked(actions) { st.die_z = 4.min(st.params.effective_stack_layers()); ui_dirty = true; }
-            if self.ui.button(cx, ids!(dz_4)).clicked(actions) { st.die_z = 5.min(st.params.effective_stack_layers()); ui_dirty = true; }
-            if self.ui.button(cx, ids!(dz_5)).clicked(actions) {
-                let h = st.params.effective_stack_layers();
-                st.die_z = if h > 6 { h } else { 6.min(h) };
-                ui_dirty = true;
-            }
-            if self.ui.button(cx, ids!(zs_dec)).clicked(actions) { st.z_spread = (st.z_spread - 0.5).clamp(1.0, 4.0); ui_dirty = true; }
-            if self.ui.button(cx, ids!(zs_inc)).clicked(actions) { st.z_spread = (st.z_spread + 0.5).clamp(1.0, 4.0); ui_dirty = true; }
-            if self.ui.button(cx, ids!(ov_therm)).clicked(actions) { st.overlay = FieldOverlay::Thermal; ui_dirty = true; }
-            if self.ui.button(cx, ids!(ov_ir)).clicked(actions) { st.overlay = FieldOverlay::IrDrop; ui_dirty = true; }
-            if self.ui.button(cx, ids!(ov_ber)).clicked(actions) { st.overlay = FieldOverlay::BerUep; ui_dirty = true; }
-            if self.ui.button(cx, ids!(ov_bow)).clicked(actions) { st.overlay = FieldOverlay::Warpage; ui_dirty = true; }
-            if self.ui.button(cx, ids!(zm_out)).clicked(actions) {
-                let hi = if st.view_mode == ViewMode::Floorplan2D { 20.0 } else { 4.0 };
-                st.zoom = (st.zoom / 1.35).clamp(0.5, hi);
-                ui_dirty = true;
-            }
-            if self.ui.button(cx, ids!(zm_in)).clicked(actions) {
-                let hi = if st.view_mode == ViewMode::Floorplan2D { 20.0 } else { 4.0 };
-                st.zoom = (st.zoom * 1.35).clamp(0.5, hi);
-                ui_dirty = true;
-            }
-            if ui_dirty {
-                self.sync_ui(cx);
-                return;
-            }
-        }
-        if self.ui.button(cx, ids!(btn_run_tier1)).clicked(actions) {
-            self.launch_tier1_async(cx);
-            return;
-        }
-        if self.ui.button(cx, ids!(btn_export_tier2)).clicked(actions) {
-            self.request_gated_tool(cx, "rom_export_tier2_signoff");
-            return;
-        }
-        // Scope Instrument Toolbar Actions (`▶ Run Sim` + `Open .vcd` external VCD/FST loader via wellen v0.25!)
+        // ── 3. Contextual Mixed-Signal Scope Toolbar Actions ──
         if self.ui.button(cx, ids!(btn_scope_open)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() {
-                let root = st.projects_dir.parent().unwrap_or(std::path::Path::new("."));
-                let mut vcds: Vec<std::path::PathBuf> = Vec::new();
-                for dir in [
-                    root.join("signoff_out/scope_runs"),
-                    root.join("signoff_out/tier1"),
-                    st.projects_dir.clone(),
-                ] {
-                    if let Ok(rd) = std::fs::read_dir(&dir) {
-                        for ent in rd.flatten() {
-                            let p = ent.path();
-                            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                            if ext == "vcd" || ext == "fst" {
-                                vcds.push(p);
-                            }
-                        }
-                    }
-                }
-                vcds.sort();
-                let cur = st.scope_session.as_ref().map(|s| s.vcd_path.clone()).unwrap_or_default();
-                let picked = if !vcds.is_empty() {
-                    let cur_idx = vcds.iter().position(|p| p.display().to_string() == cur);
-                    let next_idx = cur_idx.map(|i| (i + 1) % vcds.len()).unwrap_or(0);
-                    Some(vcds[next_idx].clone())
-                } else {
-                    // Fallback: native macOS file chooser for any external Verilator .vcd/.fst!
-                    std::process::Command::new("osascript")
-                        .args(["-e", "POSIX path of (choose file with prompt \"Select .vcd or .fst waveform file\" of type {\"vcd\", \"fst\"})"])
-                        .output()
-                        .ok()
-                        .filter(|o| o.status.success())
-                        .map(|o| std::path::PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
-                };
-                if let Some(vp) = picked {
-                    match load_scope_from_waveform_file(&vp, Some(&st.sol)) {
-                        Ok(sess) => {
-                            let tend = sess.t_end_ns.max(1.0);
-                            st.scope_t_lo_ns = 0.0;
-                            st.scope_t_hi_ns = (tend * 0.55).max(10.0).min(tend);
-                            st.scope_cursor_a_ns = (tend * 0.16).min(tend);
-                            st.scope_cursor_b_ns = (tend * 0.36).min(tend);
-                            st.scope_scroll_y = 0.0;
-                            st.status_banner = format!(
-                                "Loaded external waveform via wellen v0.25 -> {} ({} ch · {:.1}ns)",
-                                sess.source_label, sess.channels.len(), sess.t_end_ns
-                            );
-                            st.scope_session = Some(sess);
-                            Self::sync_scope_cross_probe(st, false);
-                        }
-                        Err(e) => {
-                            st.status_banner = format!("wellen open error: {e}");
-                        }
-                    }
-                }
-            }
-            self.sync_ui(cx);
+            self.open_vcd_file_picker(cx);
             return;
         }
         if self.ui.button(cx, ids!(btn_scope_run)).clicked(actions) {
-            if let Some(st) = self.state.as_mut() {
-                let scope_dir = st.projects_dir.parent().unwrap_or(std::path::Path::new(".")).join("signoff_out/scope_runs");
-                match run_mixed_signal_scope_sim(&st.sol, &st.active_branch, &scope_dir) {
-                    Ok(sess) => {
-                        let tend = sess.t_end_ns.max(1.0);
-                        st.scope_t_lo_ns = 0.0;
-                        st.scope_t_hi_ns = (tend * 0.55).max(10.0).min(tend);
-                        st.scope_cursor_a_ns = (tend * 0.16).min(tend);
-                        st.scope_cursor_b_ns = (tend * 0.36).min(tend);
-                        st.status_banner = format!(
-                            "Ran Mixed-Signal Scope Sim -> {} ({} cyc · {} ECC fix · IR {:.1}mV)",
-                            sess.vcd_path, sess.total_cycles, sess.ecc_flips_corrected, sess.peak_ir_mv
-                        );
-                        st.scope_session = Some(sess);
-                        Self::sync_scope_cross_probe(st, false);
-                    }
-                    Err(e) => {
-                        st.status_banner = format!("Scope sim error: {e}");
-                    }
-                }
-            }
-            self.sync_ui(cx);
+            self.run_scope_sim_now(cx);
             return;
         }
         if let Some(st) = self.state.as_mut() {
@@ -3128,6 +3651,9 @@ impl MatchEvent for App {
                         InternalSplitKind::ExploreY => st.layout.explore_split_y = frac,
                         InternalSplitKind::VerifyX => st.layout.verify_split_x = frac,
                         InternalSplitKind::VerifyY => st.layout.verify_split_y = frac,
+                        InternalSplitKind::Split2UpX | InternalSplitKind::Split2UpY => {
+                            st.layout.split_2up_ratio = frac;
+                        }
                         InternalSplitKind::ScopeX => {}
                     }
                     st.dirty = true;
@@ -3142,8 +3668,23 @@ impl MatchEvent for App {
                         InternalSplitKind::ExploreY => st.layout.explore_split_y = 0.59,
                         InternalSplitKind::VerifyX => st.layout.verify_split_x = 0.50,
                         InternalSplitKind::VerifyY => st.layout.verify_split_y = 0.50,
+                        InternalSplitKind::Split2UpX | InternalSplitKind::Split2UpY => {
+                            st.layout.split_2up_ratio = 0.50;
+                        }
                         InternalSplitKind::ScopeX => st.scope_sig_w = 248.0,
                     }
+                }
+                self.sync_ui(cx);
+                return;
+            }
+            EdaCanvasAction::SelectDieZ(z) => {
+                if let Some(st) = self.state.as_mut() {
+                    st.die_z = z.min(st.params.effective_stack_layers());
+                    st.status_banner = if st.die_z == 0 {
+                        tr(st.layout.lang, "Selected Base Logic Die (Z=0)", "已切换至底层计算芯片 (Z=0)").into()
+                    } else {
+                        format!("Selected 3D ROM Tier D{} (Z={})", st.die_z - 1, st.die_z)
+                    };
                 }
                 self.sync_ui(cx);
                 return;
@@ -3164,7 +3705,18 @@ impl MatchEvent for App {
                 return;
             }
             EdaCanvasAction::InspectArtifact(idx) => {
-                self.open_artifact_inspector(cx, idx);
+                let inline_signoff = self.state.as_ref().map(|s| {
+                    s.doc_tab == DocTab::SignoffPack && s.viewport_layout != ViewportLayout::Overview4Up
+                }).unwrap_or(false);
+                if inline_signoff {
+                    if let Some(st) = self.state.as_mut() {
+                        st.selected_signoff_idx = idx.min(9);
+                        Self::refresh_signoff_preview(st, true);
+                    }
+                    self.sync_ui(cx);
+                } else {
+                    self.open_artifact_inspector(cx, idx);
+                }
                 return;
             }
             EdaCanvasAction::ScopeCursorsChanged(a, b) => {
@@ -3786,6 +4338,7 @@ impl MatchEvent for App {
                 if let Some(st) = self.state.as_mut() {
                     st.cmdk_open = false;
                     st.perspective = Perspective::Physical;
+                    st.doc_tab = DocTab::PhysicalTwin;
                     st.view_mode = ViewMode::Floorplan2D;
                     st.zoom = 1.0;
                     st.pan_2d = (0.0, 0.0);
@@ -3797,6 +4350,7 @@ impl MatchEvent for App {
                 if let Some(st) = self.state.as_mut() {
                     st.cmdk_open = false;
                     st.perspective = Perspective::Physical;
+                    st.doc_tab = DocTab::PhysicalTwin;
                     st.view_mode = ViewMode::Floorplan2D;
                     st.cad_tool = CadTool::MeasureRuler;
                 }
@@ -3809,6 +4363,7 @@ impl MatchEvent for App {
                     st.cmdk_open = false;
                     st.params.corner = PvtCorner::Ss85;
                     st.perspective = Perspective::Verify;
+                    st.doc_tab = DocTab::SpiceBitline;
                 }
                 self.recompute_after_param_change(cx, false, true);
                 self.launch_tier1_async(cx);
@@ -3816,13 +4371,14 @@ impl MatchEvent for App {
             }
             CommandPaletteAction::ToggleScopeTool => {
                 if let Some(st) = self.state.as_mut() { st.cmdk_open = false; }
-                self.toggle_scope_tool(cx, false);
+                self.open_2up_scope_codebug(cx);
                 return;
             }
             CommandPaletteAction::RunParetoSweep => {
                 if let Some(st) = self.state.as_mut() {
                     st.cmdk_open = false;
                     st.perspective = Perspective::Explore;
+                    st.doc_tab = DocTab::ParetoDse;
                 }
                 self.recompute_after_param_change(cx, true, false);
                 return;
@@ -3831,6 +4387,7 @@ impl MatchEvent for App {
                 if let Some(st) = self.state.as_mut() {
                     st.cmdk_open = false;
                     st.perspective = Perspective::Physical;
+                    st.doc_tab = DocTab::PhysicalTwin;
                     st.overlay = FieldOverlay::IrDrop;
                 }
                 self.sync_ui(cx);
@@ -3840,6 +4397,7 @@ impl MatchEvent for App {
                 if let Some(st) = self.state.as_mut() {
                     st.cmdk_open = false;
                     st.perspective = Perspective::Physical;
+                    st.doc_tab = DocTab::PhysicalTwin;
                     st.view_mode = ViewMode::Exploded25D;
                 }
                 self.sync_ui(cx);
@@ -3849,6 +4407,7 @@ impl MatchEvent for App {
                 if let Some(st) = self.state.as_mut() {
                     st.cmdk_open = false;
                     st.perspective = Perspective::Physical;
+                    st.doc_tab = DocTab::PhysicalTwin;
                     st.view_mode = ViewMode::Floorplan2D;
                     st.probe_cell = (st.sol.thermal.peak_cell.0, st.sol.thermal.peak_cell.1);
                 }
@@ -3933,11 +4492,12 @@ impl MatchEvent for App {
                 if let Some(st) = self.state.as_mut() {
                     st.help_modal_open = false;
                     st.perspective = Perspective::Explore;
+                    st.doc_tab = DocTab::ParetoDse;
                     st.maximized_pane = None;
                     st.status_banner = tr(
                         st.layout.lang,
                         "Guided Step 1: Click any green dot on the Pareto Plot to compare cost vs speed!",
-                        "引导步骤 1：点击右侧帕累托散点图中的任意绿色方案点，实时对比成本与速度！",
+                        "引导步骤 1：点击帕累托散点图中的任意绿色方案点，实时对比成本与速度！",
                     ).into();
                 }
                 self.recompute_after_param_change(cx, true, false);
@@ -3949,6 +4509,7 @@ impl MatchEvent for App {
                     st.help_modal_open = false;
                     st.params.corner = PvtCorner::Ss85;
                     st.perspective = Perspective::Verify;
+                    st.doc_tab = DocTab::SpiceBitline;
                     st.maximized_pane = None;
                     st.agent_open = true;
                     st.status_banner = tr(
@@ -3964,6 +4525,7 @@ impl MatchEvent for App {
                 if let Some(st) = self.state.as_mut() {
                     st.help_modal_open = false;
                     st.perspective = Perspective::Verify;
+                    st.doc_tab = DocTab::SpiceBitline;
                     st.maximized_pane = None;
                 }
                 self.launch_tier1_async(cx);
@@ -3972,10 +4534,8 @@ impl MatchEvent for App {
             HelpModalAction::GuideOpenScope => {
                 if let Some(st) = self.state.as_mut() {
                     st.help_modal_open = false;
-                    st.perspective = Perspective::Physical;
-                    st.maximized_pane = None;
                 }
-                self.toggle_scope_tool(cx, true);
+                self.open_2up_scope_codebug(cx);
                 return;
             }
         }
@@ -4032,6 +4592,7 @@ impl AppMain for App {
         makepad_widgets::script_mod(vm);
         theme::script_mod(vm);
         widgets::splitter::script_mod(vm);
+        widgets::ribbon_bar::script_mod(vm);
         widgets::param_tree::script_mod(vm);
         widgets::eda_canvas::script_mod(vm);
         widgets::bottom_drawer::script_mod(vm);
@@ -4073,29 +4634,27 @@ impl AppMain for App {
                         }
                     }
                     if hint.is_none() {
-                        if self.ui.button(cx, ids!(tab_explore)).area().rect(cx).contains(mm.abs) {
+                        if self.ui.button(cx, ids!(r_r_diag)).area().rect(cx).contains(mm.abs) {
+                            hint = Some(if st.sol.pass_count < 8 {
+                                tr(
+                                    lang,
+                                    "Red Gate Alert: Click to open Codex AI & run 1-click Diagnose & Fix on failing gates!",
+                                    "红灯告警：点击立即呼出 Codex AI 并对未通过门限执行「一键诊断并修复」！",
+                                ).into()
+                            } else {
+                                tr(lang, "All 8 Design Gates PASS — click to inspect constraint table.", "全部 8 项物理门限均通过 — 点击查看约束详情表。").into()
+                            });
+                        } else if self.ui.button(cx, ids!(r_r_wave)).area().rect(cx).contains(mm.abs) {
                             hint = Some(tr(
                                 lang,
-                                "Step 1 · Explore (1): Compare AI quantization, 3D stack & BOM cost across Pareto trade-space.",
-                                "步骤 1 · 探索 (1)：在帕累托图上权衡模型量化、3D 堆叠层数与整机 BOM 成本。",
+                                "1-Click 2-Up Co-Debug: Opens Physical 2D Floorplan alongside Mixed-Signal Scope .vcd.",
+                                "一键双屏联动：左侧打开 2D 物理版图，右侧同步打开混合信号示波器波形。",
                             ).into());
-                        } else if self.ui.button(cx, ids!(tab_physical)).area().rect(cx).contains(mm.abs) {
+                        } else if self.ui.button(cx, ids!(vl_zen)).area().rect(cx).contains(mm.abs) {
                             hint = Some(tr(
                                 lang,
-                                "Step 2 · Physical (2): Inspect 2D/2.5D/3D die thermal, IR-drop, BER & warpage maps (F=Fit, M=Ruler).",
-                                "步骤 2 · 物理 (2)：查看 2D/2.5D/3D 芯片热场、压降、误码率与翘曲云图（F 适配，M 标尺）。",
-                            ).into());
-                        } else if self.ui.button(cx, ids!(tab_verify)).area().rect(cx).contains(mm.abs) {
-                            hint = Some(tr(
-                                lang,
-                                "Step 3 · Verify (3): Run CalculiX 3D FEA + ngspice BSIM4 MC + Verilator BCH RTL & inspect signoff.",
-                                "步骤 3 · 验证 (3)：运行 CalculiX 3D 有限元 + ngspice BSIM4 蒙特卡洛 + Verilator BCH 硬件验证。",
-                            ).into());
-                        } else if self.ui.button(cx, ids!(btn_help)).area().rect(cx).contains(mm.abs) {
-                            hint = Some(tr(
-                                lang,
-                                "Quick-Start Guide, 14-term Plain-EE Physics Glossary & Shortcuts (F1).",
-                                "新手 3 步上手引导、14 条 EE 物理术语白话辞典与快捷键手册（F1）。",
+                                "Zen Mode: Hides Ribbon & Rails for 97% pure viewport (press Esc to exit).",
+                                "禅模式：隐藏功能区与边栏，释放 97% 纯净画布（按 Esc 随时还原）。",
                             ).into());
                         }
                     }
@@ -4138,6 +4697,11 @@ impl AppMain for App {
                         handled = true;
                     } else if st.onboarding_open {
                         st.onboarding_open = false;
+                        handled = true;
+                    } else if st.viewport_layout == ViewportLayout::Zen {
+                        st.viewport_layout = ViewportLayout::Focus1Up;
+                        st.layout.viewport_layout = "focus".into();
+                        st.status_banner = tr(st.layout.lang, "Exited Zen Mode -> restored Ribbon & Edge Rails", "已退出禅模式 -> 已还原功能区与侧边工具轨").into();
                         handled = true;
                     } else if st.maximized_pane.is_some() {
                         st.maximized_pane = None;
@@ -4185,8 +4749,16 @@ impl AppMain for App {
                         self.sync_ui(cx);
                         return;
                     }
+                    (KeyCode::Backslash, _) => {
+                        if let Some(st) = self.state.as_mut() {
+                            st.layout.ribbon_collapsed = !st.layout.ribbon_collapsed;
+                            st.dirty = true;
+                        }
+                        self.sync_ui(cx);
+                        return;
+                    }
                     (KeyCode::Key4, _) => {
-                        self.toggle_scope_tool(cx, false);
+                        self.open_2up_scope_codebug(cx);
                         return;
                     }
                     (KeyCode::KeyS, false) => {
@@ -4304,24 +4876,31 @@ impl AppMain for App {
                 if no_text_focus {
                     match ke.key_code {
                         KeyCode::Key1 => {
-                            if let Some(st) = self.state.as_mut() { st.perspective = Perspective::Explore; st.maximized_pane = None; }
-                            self.sync_ui(cx);
+                            self.open_doc_tab(cx, DocTab::PhysicalTwin);
                             return;
                         }
                         KeyCode::Key2 => {
-                            if let Some(st) = self.state.as_mut() { st.perspective = Perspective::Physical; st.maximized_pane = None; }
-                            self.sync_ui(cx);
+                            self.open_doc_tab(cx, DocTab::ParetoDse);
                             return;
                         }
                         KeyCode::Key3 => {
-                            if let Some(st) = self.state.as_mut() {
-                                st.perspective = Perspective::Verify;
-                                st.maximized_pane = None;
-                                if st.drawer_tab != DrawerTab::ScopeVcd {
-                                    st.drawer_open = false;
-                                }
-                            }
-                            self.sync_ui(cx);
+                            self.open_doc_tab(cx, DocTab::SpiceBitline);
+                            return;
+                        }
+                        KeyCode::Key4 => {
+                            self.open_doc_tab(cx, DocTab::PdnWarpage);
+                            return;
+                        }
+                        KeyCode::Key5 => {
+                            self.open_doc_tab(cx, DocTab::BerEcc);
+                            return;
+                        }
+                        KeyCode::Key6 => {
+                            self.open_doc_tab(cx, DocTab::MixedScope);
+                            return;
+                        }
+                        KeyCode::Key7 => {
+                            self.open_doc_tab(cx, DocTab::SignoffPack);
                             return;
                         }
                         KeyCode::KeyF => {

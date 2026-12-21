@@ -12,6 +12,137 @@ use rom_studio::workspace::LayoutPrefs;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RibbonTab {
+    #[default]
+    Home,
+    Explore,
+    Physical,
+    Verify,
+    ViewAi,
+}
+
+impl RibbonTab {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Home => "Home",
+            Self::Explore => "Explore",
+            Self::Physical => "Physical",
+            Self::Verify => "Verify",
+            Self::ViewAi => "ViewAi",
+        }
+    }
+}
+
+/// V5.0 Document Tabs (Nouns — Decoupled from Ribbon Verb Tabs!).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DocTab {
+    #[default]
+    PhysicalTwin,
+    ParetoDse,
+    SpiceBitline,
+    PdnWarpage,
+    BerEcc,
+    MixedScope,
+    SignoffPack,
+}
+
+impl DocTab {
+    pub const ALL: [DocTab; 7] = [
+        Self::PhysicalTwin,
+        Self::ParetoDse,
+        Self::SpiceBitline,
+        Self::PdnWarpage,
+        Self::BerEcc,
+        Self::MixedScope,
+        Self::SignoffPack,
+    ];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::PhysicalTwin => "PhysicalTwin",
+            Self::ParetoDse => "ParetoDse",
+            Self::SpiceBitline => "SpiceBitline",
+            Self::PdnWarpage => "PdnWarpage",
+            Self::BerEcc => "BerEcc",
+            Self::MixedScope => "MixedScope",
+            Self::SignoffPack => "SignoffPack",
+        }
+    }
+
+    pub fn from_code(s: &str) -> Self {
+        match s {
+            "ParetoDse" => Self::ParetoDse,
+            "SpiceBitline" => Self::SpiceBitline,
+            "PdnWarpage" => Self::PdnWarpage,
+            "BerEcc" => Self::BerEcc,
+            "MixedScope" => Self::MixedScope,
+            "SignoffPack" => Self::SignoffPack,
+            _ => Self::PhysicalTwin,
+        }
+    }
+
+    pub fn next_pair_excluding(self, primary: DocTab) -> DocTab {
+        let idx = Self::ALL.iter().position(|&t| t == self).unwrap_or(0);
+        for step in 1..=Self::ALL.len() {
+            let cand = Self::ALL[(idx + step) % Self::ALL.len()];
+            if cand != primary {
+                return cand;
+            }
+        }
+        Self::ParetoDse
+    }
+
+    pub fn short_label(self, zh: bool) -> &'static str {
+        match (self, zh) {
+            (Self::PhysicalTwin, false) => "3D/2D",
+            (Self::PhysicalTwin, true) => "3D/2D",
+            (Self::ParetoDse, false) => "Pareto",
+            (Self::ParetoDse, true) => "帕累托",
+            (Self::SpiceBitline, false) => "SPICE",
+            (Self::SpiceBitline, true) => "SPICE",
+            (Self::PdnWarpage, false) => "PDN/Bow",
+            (Self::PdnWarpage, true) => "压降翘曲",
+            (Self::BerEcc, false) => "BER/ECC",
+            (Self::BerEcc, true) => "误码ECC",
+            (Self::MixedScope, false) => "Scope",
+            (Self::MixedScope, true) => "示波器",
+            (Self::SignoffPack, false) => "Signoff",
+            (Self::SignoffPack, true) => "签核包",
+        }
+    }
+}
+
+/// V5.0 Spatial Viewport Mode (1-Up Hero Focus by default -> >= 75% screen estate!).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewportLayout {
+    #[default]
+    Focus1Up,
+    Split2Up,
+    Overview4Up,
+    Zen,
+}
+
+impl ViewportLayout {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Focus1Up => "Focus1Up",
+            Self::Split2Up => "Split2Up",
+            Self::Overview4Up => "Overview4Up",
+            Self::Zen => "Zen",
+        }
+    }
+
+    pub fn from_code(s: &str) -> Self {
+        match s {
+            "Split2Up" => Self::Split2Up,
+            "Overview4Up" => Self::Overview4Up,
+            "Zen" => Self::Zen,
+            _ => Self::Focus1Up,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Perspective {
     Explore,
@@ -187,9 +318,15 @@ pub struct StudioState {
     pub tc_cursor_a: f64,
     pub tc_cursor_b: f64,
 
-    // Draggable layout dimensions & Per-Viewport Maximize state
+    // Draggable layout dimensions & V5.0 Ribbon / Tabbed MDI / Hero Layout state
     pub layout: LayoutPrefs,
+    pub ribbon_tab: RibbonTab,
+    pub doc_tab: DocTab,
+    pub secondary_doc_tab: DocTab,
+    pub viewport_layout: ViewportLayout,
     pub maximized_pane: Option<PaneId>,
+    pub selected_signoff_idx: usize,
+    pub signoff_preview: Option<(usize, String, String, String)>, // (idx, filename, sha256, content)
 
     pub drawer_open: bool,
     pub drawer_tab: DrawerTab,
@@ -317,6 +454,13 @@ impl StudioState {
             .collect();
         let last_config_json_path = available_config_files.first().map(|(_, p)| p.clone());
 
+        let init_doc = DocTab::from_code(&layout.active_doc_tab);
+        let init_sec = DocTab::from_code(&layout.secondary_doc_tab);
+        let init_vp = ViewportLayout::from_code(&layout.viewport_layout);
+        let init_left = layout.left_rail_open;
+        let init_right = layout.right_rail_open;
+        let init_bot = layout.bottom_dock_open;
+
         Self {
             perspective: Perspective::Explore,
             view_mode: ViewMode::Cutaway3D,
@@ -338,12 +482,18 @@ impl StudioState {
             tc_cursor_b: 0.613,
 
             layout,
+            ribbon_tab: RibbonTab::Home,
+            doc_tab: init_doc,
+            secondary_doc_tab: init_sec,
+            viewport_layout: init_vp,
             maximized_pane: None,
+            selected_signoff_idx: 0,
+            signoff_preview: None,
 
-            drawer_open: true,
+            drawer_open: init_bot,
             drawer_tab: DrawerTab::Constraints8,
-            inspector_open: true,
-            agent_open: true,
+            inspector_open: init_left,
+            agent_open: init_right,
             dock_mode: DockMode::Right,
             cmdk_open: false,
             onboarding_open: false,
@@ -516,9 +666,11 @@ impl StudioState {
         }
     }
 
-    /// True when the Mixed-Signal Scope Instrument is currently open (either docked or maximized).
+    /// True when the Mixed-Signal Scope Instrument is currently open (Hero tab, 2-Up split, or docked drawer).
     pub fn is_scope_visible(&self) -> bool {
-        self.maximized_pane == Some(PaneId::ScopeWaveform)
+        self.doc_tab == DocTab::MixedScope
+            || (self.viewport_layout == ViewportLayout::Split2Up && self.secondary_doc_tab == DocTab::MixedScope)
+            || self.maximized_pane == Some(PaneId::ScopeWaveform)
             || (self.drawer_open && self.drawer_tab == DrawerTab::ScopeVcd)
     }
 

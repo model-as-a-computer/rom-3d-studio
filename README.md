@@ -1,4 +1,4 @@
-# Model-as-a-Computer · ROM-3D Studio V4.5
+# Model-as-a-Computer · ROM-3D Studio V5.0
 
 **Hardware–Kernel–Model Architecture Co-Optimization & Multi-Physics 3D-ROM EDA Workbench**
 
@@ -10,12 +10,12 @@
 
 | Folder | Description |
 |---|---|
-| [`rom-studio/`](rom-studio/) | Native Rust + Makepad V4.5 desktop EDA workbench (`src/`, `tests/`, `docs/`, `projects/`, `resources/`, `tools/`, `media/`, `signoff_out/`). |
+| [`rom-studio/`](rom-studio/) | Native Rust + Makepad V5.0 desktop EDA workbench (`src/`, `tests/`, `docs/`, `projects/`, `resources/`, `tools/`, `media/`, `signoff_out/`). |
 | [`scripts/`](scripts/) | Zero-`sudo` one-command installer ([`install_eda_engines.sh`](scripts/install_eda_engines.sh)) for native `CalculiX` + `Verilator` + `ngspice-47` + `codex` check. |
 | [`docs/`](docs/) | V2 Engineering Whitepaper, Co-Design Compiler & Makepad DSE Architecture Spec, and complete design session transcript. |
 | [`model-v2/`](model-v2/) | Python analytical ground-truth physics & economics reference model (`engineering_model_v2.py`, `model_v2_results.json`). |
 | [`ui-design/`](ui-design/) | Phase-1 & V2 Pro-EDA HD static UI mockups, 3D CAD assets, render scripts, and UX specs. |
-| [`audits/`](audits/) | Full multi-round judge audit archive — Principal Veteran EDA Critic (`98.5/100`) & 1st-Year EE Graduate Student UX Judge (`97.0/100`). |
+| [`audits/`](audits/) | Full multi-round judge audit archive — Principal Veteran EDA Critic V5.0 (`98.0/100` Flagship Pass), V3 (`98.5/100`) & 1st-Year EE Graduate Student UX Judge (`97.0/100`). |
 
 ---
 
@@ -26,12 +26,12 @@
 
 ---
 
-## Key Capabilities (V4.5)
+## Key Capabilities (V5.0 — Canvas-First Ribbon & Focus Workbench)
 
-1. **Explore 1 (探索 1)** — ~1 ms Tier-0 coupled multi-physics solver (`16×16×N` 3D CTM Thermal, 3D KCL PDN IR-Drop, Suhir CTE Warpage, Bitline RC, Exact Binomial ECC Yield, Skydive 5fps / 1K TTFT / 32K Decode, 10K SoM BOM), 37-point Pareto frontier, collapsible 8-node parameter tree, 64-step Undo/Redo, zero-hardcode JSON `Config` window, and multi-model HuggingFace `config.json` import.
-2. **Physical 2 (物理 2)** — Native GPU 3D Cutaway (360° orbit), 2.5D Exploded Stack (`Z+/Z-`), 2D Floorplan (`0.5×–20×` optical zoom, pan, box-zoom, `F` Fit, `M` spatial ruler), bidirectional cross-probing, 40-layer `TimeCursor`, and dockable **Mixed-Signal Scope (`⌘4`)** parsing real Verilator `.vcd` waveforms via `wellen v0.25`.
-3. **Verify 3 (验证 3)** — Zero-jitter parallel native Tier-1 verification (`CalculiX 2.24` + `ngspice-47` + `Verilator 5.054`), `SS 85°C · 0.72V` worst-case PVT signoff, crimson Failure Diagnosis & `✦ Diagnose & Fix` guardrail, and Host-Gated Tier-2 Foundry Signoff Pack (10 SHA-256 verified deliverables + inline code previewer).
-4. **Beginner-Friendly & Bilingual (中文 / EN + 亮/暗主题)** — Built-in `?` (`F1`) 3-Step Quick-Start Guide, 14-term Plain-EE Physics Glossary, live hover explanations on all 8 Design Spec chips, and `1280×800` zero-clipping laptop layout.
+1. **Office / Ansys-AEDT Fluent Ribbon (`Home · Explore · Physical · Verify · View & AI`)** — Grouped command clusters with hairline dividers, tall primary CTAs + 2-row micro controls, 1-click collapse (`▴/▾` or `⌘\`, reclaiming `+68px` height), strictly decoupled from Document Tabs, and verified `<= 915px` width (zero clipping on `1280×800` in both EN & ZH).
+2. **Canvas-First Tabbed MDI Hero Viewports (`1-Up · 2-Up · 4-Up · Zen`)** — Reclaims **`75.75%`** active canvas by default (`1440×880`), **`83.01%`** with Ribbon collapsed, and **`97.27%`** in Zen Mode (`⤢` / `Esc`) — **5.08×** larger than flat multi-pane layouts. Every 1-Up Document Tab (`3D/2D`, `Pareto`, `SPICE`, `PDN/Bow`, `BER/ECC`, `Scope`, `Signoff`) delivers rich deep-dive inspection, including a **Master-Detail Inline Foundry Deck Code Viewer** with wheel scroll on `Signoff`, RC + `ngspice-47` BSIM4 extraction on `SPICE`, 8-Gate Margin + TCO Cost Breakdown on `Pareto`, Direct Clickable `1H..12H` Die Z-Stack HUD on `3D/2D`, and 1-click **`2-Up` `2D + Scope`** cross-probe co-debug.
+3. **Collapsible `44px` Left & Right Edge Tool Rails + `24px` 8-Gate Proof Strip** — On-demand `ParamTree` (`☰`), `8-Gate Spec`, `Profile Diff`, `Config` on the Left; `✦ Codex AI`, live crimson `⚠N Fix` alert badge on `SS 85°C` failure, and 1-click `〜 2D+W` on the Right.
+4. **Real 3-Engine Multi-Physics + Bilingual Dual-Theme** — ~1 ms Tier-0 coupled solver + parallel native Tier-1 (`CalculiX 2.24` + `ngspice-47 100-MC` + `Verilator 5.054` → `wellen v0.25` Scope), 10 SHA-256 Tier-2 foundry deliverables, local Codex 18-tool MCP with Host Default-Deny ApprovalModal, full EN/ZH + Obsidian Dark / Daylight Light themes, and built-in `?` (`F1`) Quick-Start & 14-term Plain-EE Glossary.
 
 ---
 
@@ -51,7 +51,7 @@
 
 *(Optional)* For the local AI Mentor pane, install & authenticate [OpenAI Codex CLI](https://github.com/openai/codex) (`npm install -g @openai/codex && codex login`); otherwise click **Offline EDA Mode** inside `⚙ Setup`.
 
-### 2. Build, Test & Launch ROM-3D Studio V4.5
+### 2. Build, Test & Launch ROM-3D Studio V5.0
 
 ```bash
 cd rom-studio
@@ -60,9 +60,9 @@ cd rom-studio
 cargo build --bins
 cargo test --lib
 
-# Launch ROM-3D Studio V4.5 Desktop App
+# Launch ROM-3D Studio V5.0 Desktop App
 ROM_STUDIO_FRESH=1 ./target/debug/rom-studio
 
-# Run full 9-stage live desktop E2E verification suite
-python3 tools/run_full_sim_e2e.py
+# Run V5.0 Canvas-First Ribbon & Focus Hard-Cap verification + 11-screenshot audit suite
+python3 tools/capture_v5_pro_eda_pack.py
 ```

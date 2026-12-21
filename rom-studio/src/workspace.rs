@@ -64,6 +64,22 @@ impl UiTheme {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+fn default_split_2up() -> f64 {
+    0.56
+}
+fn default_layout_mode() -> String {
+    "Focus1Up".into()
+}
+fn default_doc_tab() -> String {
+    "PhysicalTwin".into()
+}
+fn default_secondary_doc_tab() -> String {
+    "ParetoDse".into()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayoutPrefs {
     pub inspector_w: f64,
@@ -79,15 +95,36 @@ pub struct LayoutPrefs {
     pub lang: UiLang,
     #[serde(default)]
     pub theme: UiTheme,
+    // V5.0 Canvas-First Ribbon + Tabbed MDI + Collapsible Tool Rails persistence
+    #[serde(default)]
+    pub ribbon_collapsed: bool,
+    #[serde(default = "default_true")]
+    pub proof_strip_visible: bool,
+    #[serde(default = "default_layout_mode")]
+    pub viewport_layout: String,
+    #[serde(default = "default_doc_tab")]
+    pub active_doc_tab: String,
+    #[serde(default = "default_secondary_doc_tab")]
+    pub secondary_doc_tab: String,
+    #[serde(default)]
+    pub split_2up_vertical: bool,
+    #[serde(default = "default_split_2up")]
+    pub split_2up_ratio: f64,
+    #[serde(default)]
+    pub left_rail_open: bool,
+    #[serde(default)]
+    pub right_rail_open: bool,
+    #[serde(default)]
+    pub bottom_dock_open: bool,
 }
 
 impl Default for LayoutPrefs {
     fn default() -> Self {
         Self {
             inspector_w: 274.0,
-            codex_right_w: 368.0,
+            codex_right_w: 360.0,
             codex_bottom_h: 214.0,
-            drawer_h: 222.0,
+            drawer_h: 218.0,
             explore_split_x: 0.45,
             explore_split_y: 0.57,
             verify_split_x: 0.50,
@@ -95,6 +132,16 @@ impl Default for LayoutPrefs {
             dock_bottom: false,
             lang: UiLang::En,
             theme: UiTheme::Dark,
+            ribbon_collapsed: false,
+            proof_strip_visible: true,
+            viewport_layout: default_layout_mode(),
+            active_doc_tab: default_doc_tab(),
+            secondary_doc_tab: default_secondary_doc_tab(),
+            split_2up_vertical: false,
+            split_2up_ratio: default_split_2up(),
+            left_rail_open: false,
+            right_rail_open: false,
+            bottom_dock_open: false,
         }
     }
 }

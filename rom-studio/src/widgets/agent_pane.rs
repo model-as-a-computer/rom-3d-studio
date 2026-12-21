@@ -307,12 +307,12 @@ script_mod! {
                     }
                 }
                 View{
-                    width: Fill height: Fit flow: Right spacing: 5
+                    width: Fill height: Fit flow: Right spacing: 4
                     padding: Inset{top: 3}
-                    btn_commit := mod.widgets.eda.PrimaryBtn{ width: Fill height: 22 text: "Commit ✓" }
-                    btn_diagnose := mod.widgets.eda.PrimaryBtn{ visible: false width: Fill height: 22 text: "✦ Diagnose & Fix" }
-                    btn_tier1 := mod.widgets.eda.EdaBtn{ width: Fill height: 22 text: "Run Tier-1" }
-                    btn_reset := mod.widgets.eda.EdaBtn{ width: Fit height: 22 text: "Reset V1" }
+                    btn_commit := mod.widgets.eda.PrimaryBtn{ width: Fill height: 22 padding: Inset{left: 6 right: 6} text: "Commit ✓" }
+                    btn_diagnose := mod.widgets.eda.PrimaryBtn{ visible: false width: Fit height: 22 padding: Inset{left: 7 right: 7} text: "✦ Diagnose & Fix" }
+                    btn_tier1 := mod.widgets.eda.EdaBtn{ width: Fill height: 22 padding: Inset{left: 5 right: 5} text: "Run Tier-1" }
+                    btn_reset := mod.widgets.eda.EdaBtn{ width: Fit height: 22 padding: Inset{left: 6 right: 6} text: "Reset V1" }
                 }
             }
         }
